@@ -56,8 +56,8 @@ date: 2026-11-27
 
 ## Fase 4 — UI
 
-- [ ] **T-4.1** — Servidor localhost + endpoints REST. _(FR-9)_
-- [ ] **T-4.2** — UI: campo de colagem + painel de veredito/valores + lista de
+- [x] **T-4.1** — Servidor localhost + endpoints REST. _(FR-9)_
+- [x] **T-4.2** — UI: campo de colagem + painel de veredito/valores + lista de
   sessão. _(FR-8 MVP, AC-11)_
 - [ ] **T-4.3** — UI de pesos/combos + vista de divergência. _(FR-5, FR-10)_
 - [ ] **T-4.4** — i18n PT-BR/EN. _(NFR-4)_
@@ -90,3 +90,4 @@ date: 2026-11-27
 | 2026-11-27 | T-0.1, T-1.1, T-1.2 | esqueleto + parser de texto com fixtures; `make` green |
 | 2026-11-27 | T-0.2, T-1.3, T-1.4 | SQLite (5 tabelas), POST /api/evaluate, GET /api/session; motor de pesos v0 (score+combos+limites); e2e ao vivo: PEGAR 79, ITEM_UNPARSED 400 |
 | 2026-11-27 | T-2.2..T-2.4, T-2.6 | trade client + limiter adaptativo (ADR-3), calibração/flags (ADR-5); 3 bugs reais pego em live: policy≠state (backoff 1h), AND de 4 T1s = 0 resultados, status filter matando busca de unique; e2e: estimate [2,23] chaos, cache 39ms |
+| 2026-11-27 | T-4.1, T-4.2 | UI TS+esbuild embutida (colagem, painel de veredito à direita, sessão com total); bug: FileServer só em `/` dava 404 nos assets; sessão restaura do db após restart |

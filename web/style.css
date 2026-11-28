@@ -1,0 +1,154 @@
+/* Loot Check MVP — tema escuro, valores à direita (FR-8). */
+:root {
+  --bg: #131316;
+  --panel: #17171b;
+  --border: #2a2a31;
+  --text: #d8d8dc;
+  --muted: #8a8a93;
+  --gold: #c8aa6e;
+  --pegar: #7ad67a;
+  --verificar: #e6c35c;
+  --ignorar: #8a8a93;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: var(--bg);
+  color: var(--text);
+  font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+  display: grid;
+  grid-template-columns: 1fr 340px;
+  grid-template-rows: auto 1fr;
+}
+
+header {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 10px 20px;
+  border-bottom: 1px solid var(--border);
+  background: var(--panel);
+}
+
+h1 { margin: 0; font-size: 18px; color: var(--gold); font-weight: 600; }
+h1 .mvp { font-size: 11px; color: var(--muted); font-weight: 400; letter-spacing: 1px; }
+h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 1px; color: var(--muted); margin: 0 0 10px; }
+h3 { font-size: 12px; text-transform: uppercase; letter-spacing: 1px; color: var(--muted); margin: 16px 0 6px; }
+
+.total { color: var(--muted); font-size: 13px; }
+.total b { color: var(--gold); font-size: 16px; }
+
+main { padding: 16px 20px; display: flex; flex-direction: column; gap: 20px; }
+
+label { display: block; margin-bottom: 8px; color: var(--muted); }
+kbd { background: #26262d; border: 1px solid var(--border); border-radius: 3px; padding: 0 5px; font-size: 12px; }
+
+textarea {
+  width: 100%;
+  min-height: 150px;
+  resize: vertical;
+  background: #0e0e11;
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 10px;
+  font: 12px/1.5 ui-monospace, "Cascadia Mono", monospace;
+}
+
+textarea:focus { outline: 1px solid var(--gold); border-color: var(--gold); }
+
+.actions { display: flex; align-items: center; gap: 12px; margin-top: 10px; }
+
+button {
+  background: var(--gold);
+  color: #1a1a1a;
+  border: 0;
+  border-radius: 4px;
+  padding: 9px 24px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+button:hover { filter: brightness(1.1); }
+button:disabled { opacity: 0.5; cursor: wait; }
+
+.hint { color: var(--muted); font-size: 12px; }
+.status { color: var(--verificar); font-size: 13px; }
+
+.session-list { list-style: none; margin: 0; padding: 0; }
+.session-item {
+  display: grid;
+  grid-template-columns: 1fr 110px 130px;
+  gap: 10px;
+  align-items: center;
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--border);
+  font-size: 13px;
+}
+.session-item:hover { background: #1c1c22; }
+
+.si-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.si-decision { font-weight: 700; font-size: 12px; text-align: center; }
+.si-est { text-align: right; color: var(--gold); font-variant-numeric: tabular-nums; }
+
+/* cores de raridade (PoE) */
+.rarity-normal { color: #e0e0e0; }
+.rarity-magic { color: #8888ff; }
+.rarity-rare { color: #ffff77; }
+.rarity-unique { color: #af6025; }
+
+.PEGAR { color: var(--pegar); }
+.VERIFICAR { color: var(--verificar); }
+.IGNORAR { color: var(--ignorar); }
+
+aside {
+  border-left: 1px solid var(--border);
+  background: var(--panel);
+  padding: 16px;
+}
+
+.item-name { font-size: 14px; font-weight: 600; margin-bottom: 8px; }
+
+.decision {
+  font-size: 30px;
+  font-weight: 800;
+  letter-spacing: 2px;
+  margin-bottom: 6px;
+}
+
+.flag {
+  background: #3a2f14;
+  border: 1px solid #6b5a2a;
+  color: var(--verificar);
+  border-radius: 4px;
+  padding: 6px 10px;
+  font-size: 13px;
+  margin-bottom: 8px;
+}
+
+.kv {
+  display: flex;
+  justify-content: space-between;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 13px;
+}
+.kv span { color: var(--muted); }
+.kv b { color: var(--text); font-variant-numeric: tabular-nums; }
+
+.bar { height: 6px; background: #0e0e11; border-radius: 3px; margin: 8px 0; overflow: hidden; }
+.bar-fill { height: 100%; background: var(--gold); width: 0; transition: width 0.3s; }
+
+.reasons { list-style: none; margin: 0; padding: 0; font-size: 13px; }
+.reasons li {
+  padding: 5px 0;
+  border-bottom: 1px dashed #23232a;
+  color: var(--text);
+}
+
+.empty { color: var(--muted); font-size: 13px; font-style: italic; }
+.count { color: var(--muted); font-weight: 400; }

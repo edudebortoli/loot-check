@@ -2,10 +2,51 @@
 <html lang="pt-BR">
 <head>
   <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Loot Check</title>
+  <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-  <h1>Loot Check — MVP</h1>
-  <p>UI em construção (T-4.2): campo de colagem + veredito + lista de sessão.</p>
+  <header>
+    <h1>Loot Check <span class="mvp">MVP</span></h1>
+    <div id="total" class="total">Total da sessão: <b>0</b> chaos</div>
+  </header>
+
+  <main>
+    <section class="input">
+      <label for="paste">Cole o item copiado no jogo (<kbd>Ctrl+C</kbd>) e aperte <b>Avaliar</b></label>
+      <textarea id="paste" placeholder="Rarity: Rare&#10;Nome do Item&#10;Base do Item&#10;--------&#10;Item Level: 84&#10;--------&#10;+58 to maximum Life&#10;..."></textarea>
+      <div class="actions">
+        <button id="evaluate">Avaliar</button>
+        <span class="hint">Ctrl+Enter</span>
+        <span id="status" class="status"></span>
+      </div>
+    </section>
+
+    <section class="session">
+      <h2>Sessão <span id="count" class="count"></span></h2>
+      <ul id="session-list" class="session-list"></ul>
+      <div id="session-empty" class="empty">Nenhum item ainda — cole o primeiro item acima.</div>
+    </section>
+  </main>
+
+  <aside id="verdict-panel">
+    <h2>Veredito</h2>
+    <div id="verdict-empty" class="empty">Nenhum item avaliado ainda.</div>
+    <div id="verdict" hidden>
+      <div id="item-name" class="item-name"></div>
+      <div id="decision" class="decision"></div>
+      <div id="flag" class="flag" hidden></div>
+      <div class="kv"><span>Valor estimado</span><b id="estimate">—</b></div>
+      <div class="kv"><span>Confiança</span><b id="confidence"></b></div>
+      <div class="bar"><div id="conf-bar" class="bar-fill"></div></div>
+      <div class="kv"><span>Score</span><b id="score"></b></div>
+      <div class="kv"><span>Fonte</span><b id="source"></b></div>
+      <h3>Por quê</h3>
+      <ul id="reasons" class="reasons"></ul>
+    </div>
+  </aside>
+
+  <script src="/dist/app.js"></script>
 </body>
 </html>

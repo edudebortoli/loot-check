@@ -1,6 +1,9 @@
-.PHONY: all fmt vet test build
+.PHONY: all ui fmt vet test build
 
-all: fmt vet test build
+all: ui fmt vet test build
+
+ui:
+	esbuild web/src/app.ts --bundle --outfile=web/dist/app.js --format=iife --minify
 
 fmt:
 	gofmt -w .
@@ -11,5 +14,5 @@ vet:
 test:
 	go test ./...
 
-build:
+build: ui
 	go build -o bin/lootcheck ./cmd/lootcheck

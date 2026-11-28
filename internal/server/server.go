@@ -51,9 +51,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 	})
-	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
-		http.FileServer(http.FS(web.FS())).ServeHTTP(w, r)
-	})
+	mux.Handle("GET /", http.FileServer(http.FS(web.FS())))
 	return mux
 }
 
