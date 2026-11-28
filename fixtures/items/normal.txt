@@ -1,0 +1,6 @@
+Rarity: Normal
+Astral Plate
+--------
+Item Level: 86
+--------
+Sockets: R G B B-G

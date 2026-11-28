@@ -1,0 +1,12 @@
+Rarity: Magic
+Gale Wand of Excavation
+Imbued Wand
+--------
+Item Level: 78
+--------
+Adds 9 to 15 Physical Damage to Spells
+22% increased Spell Damage
+--------
+Requirements:
+Level: 68
+Int: 238

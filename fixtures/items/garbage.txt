@@ -1,0 +1,2 @@
+The quick brown fox jumps over the lazy dog. This is deliberately not a
+Path of Exile item — the parser must return ITEM_UNPARSED for it.

@@ -16,7 +16,7 @@ date: 2026-11-27
 
 ## Fase 0 — Setup
 
-- [ ] **T-0.1** — Esqueleto: Go module, diretórios, `embed.FS`, Makefile.
+- [x] **T-0.1** — Esqueleto: Go module, diretórios, `embed.FS`, Makefile.
   _(sem FR; infra)_
 - [ ] **T-0.2** — Schema SQLite: `session_item`, `verdict`, `weights_profile`,
   `calibration`, `quote`. _(FR-11, FR-5; contrato ADR-2)_
@@ -25,9 +25,9 @@ date: 2026-11-27
 
 ## Fase 1 — Input MVP (cópia/colagem)
 
-- [ ] **T-1.1** — Parser do texto do item (Ctrl+C): raridade, nome/base, ilvl,
+- [x] **T-1.1** — Parser do texto do item (Ctrl+C): raridade, nome/base, ilvl,
   mods; falha como `ITEM_UNPARSED`, nunca crash. _(FR-1, AC-1, E-2)_
-- [ ] **T-1.2** — Fixtures de itens reais (raro/unique/mágico/normal/garbage)
+- [x] **T-1.2** — Fixtures de itens reais (raro/unique/mágico/normal/garbage)
   para o parser. _(FR-1; infra de teste)_
 - [ ] **T-1.3** — Endpoint `POST /api/evaluate`: cola → parse → veredito.
   _(FR-1, FR-4, AC-2)_
@@ -84,3 +84,4 @@ date: 2026-11-27
 |---|---|---|
 | 2026-11-27 | — | plano criado (v1, ordem OAuth) |
 | 2026-11-27 | — | regenerado p/ MVP cópia/colagem (ADR-6) |
+| 2026-11-27 | T-0.1, T-1.1, T-1.2 | esqueleto + parser de texto com fixtures; `make` green |

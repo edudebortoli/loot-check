@@ -1,0 +1,14 @@
+Rarity: Unique
+Headhunter
+Leather Belt
+--------
+Item Level: 84
+--------
++40 to maximum Life
++25% to Fire Resistance
++30 to Strength
+--------
+Requirements:
+Level: 44
+--------
+Allocates Fervour

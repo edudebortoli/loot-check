@@ -1,0 +1,21 @@
+Rarity: Rare
+Bramble Veil
+Astral Plate
+--------
+Sockets: R G B B-G
+--------
+Item Level: 86
+--------
++58 to maximum Life
++42% to Fire Resistance
++39% to Cold Resistance
++27% to Lightning Resistance
+--------
+Crafted Mods:
++14 to Strength
+--------
+Requirements:
+Level: 62
+Str: 154
+--------
+Note: ~b0 chaos
