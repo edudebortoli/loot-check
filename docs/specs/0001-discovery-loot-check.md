@@ -3,7 +3,7 @@ n: 0001
 slug: discovery-loot-check
 title: Discovery — Loot Check para Path of Exile
 type: spec
-status: in-review
+status: approved
 author: Edu
 date: 2026-11-26
 supersedes: null
@@ -11,9 +11,9 @@ supersedes: null
 
 # Spec 0001 — Discovery: Loot Check para Path of Exile
 
-> Spec de arranque (ver hub [[Loot Check — Spec Driven Dev]]). Q-1..Q-11 respondidas
-> em 2026-11-27 (ver §11); FR/NFR/AC congelados. Q-12 (TTL/offline) é a única
-> pendência e bloqueia `approved`.
+> Spec de arranque (ver hub [[Loot Check — Spec Driven Dev]]). Q-1..Q-13 respondidas
+> em 2026-11-27 (ver §11). **Aprovada** — re-review do incremento FR-5/FR-10
+> concluído em 2026-11-27; escopo corrigido para `account:stashes` (docs GGG).
 
 ## 1. Problema
 
@@ -24,7 +24,7 @@ chaos — avaliar manualmente custa tempo e drops relevantes passam despercebido
 ## 2. Contexto
 
 - **Path of Exile 1 apenas** (Q-2). PoE 2 fica para spec futura.
-- A GGG expõe API de conta (`pathofexile.com` OAuth, escopo `profile:stash`)
+- A GGG expõe API de conta (OAuth 2.1, escopo `account:stashes`)
   e API de trade (`pathofexile.com/trade`) com rate limits próprios (Q-4).
 - poe.ninja fornece preços de uniques, bulk e economia de league.
 - Já existe ecossistema (Awakened PoE Trade, loot filters) — coexistimos,
@@ -67,7 +67,7 @@ chaos — avaliar manualmente custa tempo e drops relevantes passam despercebido
 > (Q-3/Q-6) antes de qualquer tarefa/commit referenciar os IDs.
 
 - **FR-1** — Conexão de conta: OAuth com `pathofexile.com` (escopo
-  `profile:stash`), token guardado localmente; sem escopo/token → `AUTH_REQUIRED`
+  `account:stashes`), token guardado localmente; sem escopo/token → `AUTH_REQUIRED`
   com instrução de reconexão. Tabs privadas da própria conta são legíveis;
   aba pública **não** é necessária (Q-6).
 - **FR-2** — Sincronização de stash: leitura de abas e itens via API,
@@ -80,9 +80,10 @@ chaos — avaliar manualmente custa tempo e drops relevantes passam despercebido
   - (c) Uniques: preço via poe.ninja, com a rolagem (rolls) considerada.
 - **FR-4** — Veredito: `PEGAR | VERIFICAR | IGNORAR` + confiança + razões +
   valor estimado (range em chaos).
-- **FR-5** — Configuração de pesos: o usuário edita pesos por mod/categoria;
-  perfis são importáveis/exportáveis/compartilháveis; pesos do usuário
-  sobrescrevem os default (Q-5).
+- **FR-5** — Configuração de pesos: o usuário edita pesos por mod **e por combo
+  de mods** (ex.: vida + res); perfis são importáveis/exportáveis/compartilháveis;
+  pesos do usuário sobrescrevem os default (Q-5). Combos: definidos pelo usuário
+  + conjunto padrão curado — sem enumeração automática em v1 (ADR-5).
 - **FR-6** — Sweep de aba: ação manual **"Precificar esta aba"**; fila
   respeitando rate limit com progresso; resultados **persistidos**; sweep
   posterior não re-busca itens já precificados — só novos/pendentes, ou
@@ -93,6 +94,11 @@ chaos — avaliar manualmente custa tempo e drops relevantes passam despercebido
   painel à direita mostrando valores e menus (Q-3/Q-8).
 - **FR-9** — Serviço local: backend local servindo a UI em `localhost:<porta>`,
   cross-platform (Q-8).
+- **FR-10** — Divergência previsão × mercado: para cada item com estimativa,
+  comparar a banda prevista (calibrada pelos pesos) com a mediana dos
+  comparáveis e sinalizar `barato demais / caro demais`; a divergência alimenta
+  o veredito (`VERIFICAR` + razão) e a vista de revisão — o usuário ajusta os
+  pesos e o loop confirma na próxima sweep (U-2, ADR-5).
 
 ## 6. Requisitos não funcionais (NFR)
 
@@ -111,7 +117,8 @@ chaos — avaliar manualmente custa tempo e drops relevantes passam despercebido
 | Account | oauth_token, scopes, fetched_at | ... | sim | FR-1 |
 | StashTab | id, name, type, items[] | ... | sim | FR-2 |
 | Item | id, name, base, rarity, ilvl, mods[], tab_id | ... | sim | FR-2/FR-3 |
-| WeightsProfile | name, mod_weights{}, category_thresholds, shared | ... | sim | FR-5 |
+| WeightsProfile | name, mod_weights{}, combo_weights{}, category_thresholds, shared | ... | sim | FR-5 |
+| Calibration | score → price band, samples, fitted_at, listing_discount | ... | sim | camada 2 do ADR-5 (FR-10) |
 | Quote | price, currency, source (ninja/trade), fetched_at | ... | sim | cache TTL — Q-12 |
 | PricedItem | item_id, estimate_low, estimate_high, priced_at, source | ... | sim | persistência do sweep (FR-6) |
 | Sweep | tab_id, status, queue, started_at, finished_at | ... | sim | FR-6 |
@@ -155,7 +162,7 @@ chaos — avaliar manualmente custa tempo e drops relevantes passam despercebido
 - **Q-5** — _resposta: pesos default em cache + pesos customizados pelo usuário,
   experiente pode configurar e compartilhar (2026-11-27)_
 - **Q-6** — _resposta: conexão de conta; tabs privadas da própria conta são
-  legíveis via `profile:stash` — fallback de "aba pública" não se aplica
+  legíveis via `account:stashes` — fallback de "aba pública" não se aplica
   (2026-11-27)_
 - **Q-7** — _resposta: threshold baseado no mercado atual, ex.: "1c–10c, com
   mais um mod iria para 100c" — em v1 apenas o valor atual; o "+1 mod" é
@@ -169,9 +176,17 @@ chaos — avaliar manualmente custa tempo e drops relevantes passam despercebido
 - **Q-11** — _resposta: potencial "+1 mod → 100c" fica para futuro; v1 avalia
   valor atual (2026-11-27)_
 
-### Perguntas em aberto (bloqueiam approved)
+- **Q-12** — _resposta: TTL/offline conforme proposta — ninja/bulk **10 min**;
+  comparáveis de trade **30 min** (cache por hash de query); polling de stash
+  **60 s**; offline = cache com idade visível + confiança descontada, sem
+  estimativa sem mercado (2026-11-27)_
+- **Q-13** — _resposta: offline / trade API indisponível → veredito apenas com
+  os pesos, **sem** valor previsto — mantém Q-12 strict; a banda calibrada só
+  aparece com dados de mercado (2026-11-27)_
 
-- **Q-12** — TTL do cache e comportamento offline — _proposta a confirmar:_ ninja/bulk **10 min**; comparáveis de trade **30 min** (cache por hash de query); polling de stash **60 s**; offline = cache com idade visível + confiança descontada, sem "modo offline" de estimativa. Ajustar?
+### Perguntas em aberto
+
+- Nenhuma — todas as Q respondidas.
 
 ## 12. Critérios de aceitação (AC)
 
@@ -185,8 +200,8 @@ chaos — avaliar manualmente custa tempo e drops relevantes passam despercebido
   a UI, **então** valores vêm do cache com `fetched_at` e confiança reduzida.
 - **AC-4** (FR-3, R-1) — **Dado** item sem cotação, **quando** avaliado,
   **então** veredito é `VERIFICAR`.
-- **AC-5** (FR-5) — **Dado** peso alterado pelo usuário, **quando** novo item
-  é avaliado, **então** o novo peso é aplicado.
+- **AC-5** (FR-5) — **Dado** peso ou combo alterado pelo usuário, **quando**
+  novo item é avaliado, **então** o novo peso é aplicado.
 - **AC-6** (FR-6, R-2) — **Dado** aba já precificada, **quando** o usuário roda
   sweep de novo, **então** itens precificados são reapresentados do cache e
   apenas pendentes são buscados; **e quando** pede re-price, **então** busca é
@@ -195,11 +210,17 @@ chaos — avaliar manualmente custa tempo e drops relevantes passam despercebido
   vê grid de abas/itens espelhando o stash, com painel de valores à direita.
 - **AC-8** (FR-3c) — **Dado** um unique, **quando** avaliado, **então** preço
   vem de poe.ninja com a rolagem considerada.
+- **AC-9** (FR-10) — **Dado** item cuja banda prevista diverge da mediana dos
+  comparáveis além do limiar, **quando** é avaliado, **então** aparece a flag
+  `barato demais` ou `caro demais` e o veredito vira `VERIFICAR` com a razão.
+- **AC-10** (FR-3, Q-13) — **Dado** app offline, **quando** item é avaliado,
+  **então** veredito vem só dos pesos e a resposta não tem campo de valor.
 
 ## 13. Plano de testes
 
-- Unitários: motor de pesos/veredito (FR-3, FR-5), regra R-2 de skip de
-  re-busca (FR-6), validação de config/perfis.
+- Unitários: motor de pesos/veredito com combos (FR-3, FR-5), calibração
+  previsão×mercado e flags (FR-10), regra R-2 de skip de re-busca (FR-6),
+  validação de config/perfis.
 - Integração: clientes trade/ninja com mock de 429/offline (FR-3, NFR-2, NFR-5);
   fluxo OAuth com mock (FR-1, E-3).
 - Manual: fluxo completo de um mapa + sweep de aba com latência medida
@@ -207,10 +228,10 @@ chaos — avaliar manualmente custa tempo e drops relevantes passam despercebido
 
 ## 14. Definição de pronto (DoD)
 
-- [ ] Q-12 respondida; todas as decisões com linha no histórico
-- [ ] FR/NFR/AC revisados e `status: approved`
-- [ ] Design doc criado (OAuth, sweep queue, contrato localhost — Q-3/Q-4/Q-8)
-- [ ] Tarefas geradas a partir deste doc
+- [x] Q-12/Q-13 respondidas; todas as decisões com linha no histórico
+- [x] FR/NFR/AC revisados e `status: approved` — re-review do incremento FR-5/FR-10 concluído
+- [x] Design doc criado (OAuth, sweep queue, contrato localhost — Q-3/Q-4/Q-8)
+- [x] Tarefas geradas a partir deste doc
 - [ ] `status: implemented` ao final da implementação
 
 ## 15. Histórico de mudanças
@@ -219,3 +240,6 @@ chaos — avaliar manualmente custa tempo e drops relevantes passam despercebido
 |---|---|---|
 | 2026-11-26 | Spec criada (draft, discovery) | Edu |
 | 2026-11-27 | Q-1..Q-11 respondidas; FR-1 reescrito (capture → OAuth); FR-6/FR-8/FR-9, NFR-5, R-2/R-3, E-3 adicionados; status → in-review | Edu |
+| 2026-11-27 | Q-12 confirmada (TTL/offline); status → approved | Edu |
+| 2026-11-27 | Escopo: FR-5 estendida (combos), FR-10 (divergência previsão×mercado), Q-13 (offline sem valor); status → in-review p/ re-review | Edu |
+| 2026-11-27 | Re-review concluído → approved; escopo corrigido para `account:stashes` (docs GGG) | Edu |
