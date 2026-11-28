@@ -37,14 +37,16 @@ date: 2026-11-27
 
 - [ ] **T-2.1** — Motor de pesos: mods + combos, perfis (load/save/import/export).
   _(FR-5, AC-5)_
-- [ ] **T-2.2** — Pesos default curados (seed) para rares e uniques. _(FR-5)_
-- [ ] **T-2.3** — Motor de veredito: `PEGAR|VERIFICAR|IGNORAR` + confiança +
+- [x] **T-2.2** — Pesos default curados (seed) para rares e uniques. _(FR-5)_
+- [x] **T-2.3** — Motor de veredito: `PEGAR|VERIFICAR|IGNORAR` + confiança +
   razões + range. _(FR-4, AC-2, AC-4)_
-- [ ] **T-2.4** — Cliente trade + rate limiter adaptativo por headers +
+- [x] **T-2.4** — Cliente trade + rate limiter adaptativo por headers +
   fallback estático + backoff. _(NFR-2, NFR-5; ADR-3)_
 - [ ] **T-2.5** — Uniques: poe.ninja ⚠️ (API 404 em 2026-11-27 — investigar)
   com fallback para trade API. _(FR-3c, AC-8)_
-- [ ] **T-2.6** — Camada de calibração + flags `barato demais / caro demais`.
+  _parcial: trade API precifica uniques em chaos ✓; pendente: conversão
+  divine→chaos (Headhunter sai em divine) e ninja_
+- [x] **T-2.6** — Camada de calibração + flags `barato demais / caro demais`.
   _(FR-10, AC-9; ADR-5)_
 
 ## Fase 3 — Cache/offline
@@ -77,6 +79,7 @@ date: 2026-11-27
 ## Progresso
 
 - [ ] Fase 0 · [x] Fase 1 · [ ] Fase 2 · [ ] Fase 3 · [ ] Fase 4 · [ ] Fase 5 · [ ] Fase 6
+  _(fase 2: só T-2.1 e T-2.5 em aberto)_
 
 ## Registro
 
@@ -86,3 +89,4 @@ date: 2026-11-27
 | 2026-11-27 | — | regenerado p/ MVP cópia/colagem (ADR-6) |
 | 2026-11-27 | T-0.1, T-1.1, T-1.2 | esqueleto + parser de texto com fixtures; `make` green |
 | 2026-11-27 | T-0.2, T-1.3, T-1.4 | SQLite (5 tabelas), POST /api/evaluate, GET /api/session; motor de pesos v0 (score+combos+limites); e2e ao vivo: PEGAR 79, ITEM_UNPARSED 400 |
+| 2026-11-27 | T-2.2..T-2.4, T-2.6 | trade client + limiter adaptativo (ADR-3), calibração/flags (ADR-5); 3 bugs reais pego em live: policy≠state (backoff 1h), AND de 4 T1s = 0 resultados, status filter matando busca de unique; e2e: estimate [2,23] chaos, cache 39ms |

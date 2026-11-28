@@ -1,0 +1,10 @@
+{
+  "result": [
+    {"id": "id1", "listing": {"price": {"amount": 10, "currency": "chaos"}}},
+    {"id": "id2", "listing": {"price": {"amount": 12, "currency": "chaos"}}},
+    {"id": "id3", "listing": {"amount": 1.5, "currency": "divine", "price": {"amount": 1.5, "currency": "divine"}}},
+    {"id": "id4", "listing": {"price": {"amount": 14, "currency": "chaos"}}},
+    {"id": "id5", "listing": {"price": {"amount": 15, "currency": "chaos"}}},
+    {"id": "id6", "listing": {"price": {"amount": 20, "currency": "chaos"}}}
+  ]
+}

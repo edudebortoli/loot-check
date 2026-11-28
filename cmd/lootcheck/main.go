@@ -11,6 +11,7 @@ import (
 
 	"github.com/edudebortoli/loot-check/internal/server"
 	"github.com/edudebortoli/loot-check/internal/store"
+	"github.com/edudebortoli/loot-check/internal/trade"
 	"github.com/edudebortoli/loot-check/internal/valuation"
 )
 
@@ -19,6 +20,7 @@ import (
 func main() {
 	addr := flag.String("addr", "127.0.0.1:7391", "endereço do servidor local (porta = redirect OAuth, ADR-4)")
 	dbPath := flag.String("db", defaultDB(), "caminho do banco SQLite")
+	league := flag.String("league", "Covens", "league da trade API (default: liga atual PoE1)")
 	flag.Parse()
 
 	st, err := store.Open(*dbPath)
@@ -36,8 +38,11 @@ func main() {
 		}
 	}
 
-	srv := server.New(st, profile)
-	fmt.Printf("lootcheck MVP em http://%s  (db: %s)\n", *addr, *dbPath)
+	srv := server.New(st, profile, server.Config{
+		League: *league,
+		Trade:  trade.New("edudebortoli@users.noreply.github.com"),
+	})
+	fmt.Printf("lootcheck MVP em http://%s  (league: %s, db: %s)\n", *addr, *league, *dbPath)
 	log.Fatal(http.ListenAndServe(*addr, srv.Handler()))
 }
 

@@ -47,6 +47,7 @@ type Verdict struct {
 	Score      float64   `json:"score"`
 	Estimate   *Estimate `json:"estimate"`
 	Source     string    `json:"source"`
+	Flag       string    `json:"flag,omitempty"` // FR-10: barato_demais / caro_demais
 }
 
 // DefaultProfile is the curated seed (T-2.2): patterns use "#" as number

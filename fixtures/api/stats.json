@@ -1,0 +1,22 @@
+{
+  "result": [
+    {
+      "id": "explicit",
+      "entries": [
+        {"id": "explicit.stat_3299347043", "text": "+# to maximum Life", "type": "explicit"},
+        {"id": "explicit.stat_1050105434", "text": "+# to maximum Mana", "type": "explicit"},
+        {"id": "explicit.stat_fire", "text": "+#% to Fire Resistance", "type": "explicit"},
+        {"id": "explicit.stat_cold", "text": "+#% to Cold Resistance", "type": "explicit"},
+        {"id": "explicit.stat_light", "text": "+#% to Lightning Resistance", "type": "explicit"},
+        {"id": "explicit.stat_str", "text": "+# to Strength", "type": "explicit"},
+        {"id": "explicit.stat_castspeed", "text": "#% increased Cast Speed", "type": "explicit"}
+      ]
+    },
+    {
+      "id": "implicit",
+      "entries": [
+        {"id": "implicit.stat_life", "text": "+# to maximum Life", "type": "implicit"}
+      ]
+    }
+  ]
+}

@@ -11,6 +11,8 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/edudebortoli/loot-check/internal/valuation"
+
 	_ "modernc.org/sqlite"
 )
 
@@ -281,4 +283,33 @@ func orEmpty(s []string) []string {
 		return []string{}
 	}
 	return s
+}
+
+// AddCalibrationSample records one (score → market) observation for the
+// calibration layer (ADR-5 camada 2, FR-10).
+func (s *Store) AddCalibrationSample(archetype string, score, low, high float64) error {
+	_, err := s.db.Exec(`
+		INSERT INTO calibration (archetype, score, price_low, price_high)
+		VALUES (?,?,?,?)`, archetype, score, int(low), int(high))
+	return err
+}
+
+// CalibrationSamples returns the newest 100 samples for an archetype.
+func (s *Store) CalibrationSamples(archetype string) ([]valuation.Sample, error) {
+	rows, err := s.db.Query(`
+		SELECT score, price_low, price_high FROM calibration
+		WHERE archetype = ? ORDER BY id DESC LIMIT 100`, archetype)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []valuation.Sample
+	for rows.Next() {
+		var score, low, high float64
+		if err := rows.Scan(&score, &low, &high); err != nil {
+			return nil, err
+		}
+		out = append(out, valuation.Sample{Score: score, Mid: (low + high) / 2})
+	}
+	return out, rows.Err()
 }

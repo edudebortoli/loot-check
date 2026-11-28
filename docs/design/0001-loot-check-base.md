@@ -122,6 +122,13 @@ limpar `priced_item` da aba e re-enquadrar; progresso = contagem de statuses.
   correto, só mais lento; logs alertam quando header e fallback divergem.
   Reforço: clients públicos OAuth compartilham rate limit entre si (ADR-4),
   então a calibração protege não só nós.
+- **Verificado ao vivo (2026-11-27):** os headers reais são
+  `x-rate-limit-ip` (**policy** = `max:window:ban`) e `x-rate-limit-ip-state`
+  (**state** = `hits:window:restricted`). Ler o ban da policy como restricted
+  armou um backoff de 1 h — bug real, corrigido; policy calibra o teto para
+  ≤70% (NFR-5: search = 5/10 s ⇒ 0.35 rps calibrado), state manda o backoff.
+  Limites observados: trade-search `5:10:60,15:60:300,30:300:1800`;
+  trade-fetch `12:4:10,16:12:300`.
 
 ### ADR-4: OAuth oficial (auth-code + loopback); token em arquivo criptografado
 
