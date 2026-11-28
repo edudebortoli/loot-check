@@ -12,8 +12,8 @@ supersedes: null
 # Spec 0001 — Discovery: Loot Check para Path of Exile
 
 > Spec de arranque (ver hub [[Loot Check — Spec Driven Dev]]). Q-1..Q-13 respondidas
-> em 2026-11-27 (ver §11). **Aprovada** — re-review do incremento FR-5/FR-10
-> concluído em 2026-11-27; escopo corrigido para `account:stashes` (docs GGG).
+> em 2026-11-27 (ver §11). **Aprovada** — MVP por cópia/colagem confirmado pelo
+> autor em 2026-11-27 ("start coding"); OAuth/sweep/grid = FR-12 pós-MVP.
 
 ## 1. Problema
 
@@ -66,12 +66,13 @@ chaos — avaliar manualmente custa tempo e drops relevantes passam despercebido
 > Congelados em 2026-11-27. FR-1 reescrito de captura manual para OAuth
 > (Q-3/Q-6) antes de qualquer tarefa/commit referenciar os IDs.
 
-- **FR-1** — Conexão de conta: OAuth com `pathofexile.com` (escopo
-  `account:stashes`), token guardado localmente; sem escopo/token → `AUTH_REQUIRED`
-  com instrução de reconexão. Tabs privadas da própria conta são legíveis;
-  aba pública **não** é necessária (Q-6).
+- **FR-1** — Entrada de itens (MVP = cópia/colagem): o usuário copia o item no
+  jogo (Ctrl+C) e o submete ao app por colagem explícita na UI; o sistema
+  parseia o texto do item. Pós-MVP: hotkey global, escuta passiva de clipboard
+  (v1.1) e sincronização OAuth (FR-12). O escopo OAuth original de FR-1 foi
+  movido para FR-12 em 2026-11-27.
 - **FR-2** — Sincronização de stash: leitura de abas e itens via API,
-  polling ~60 s enquanto o app está aberto.
+  polling ~60 s enquanto o app está aberto. _(pós-MVP — depende de FR-12)_
 - **FR-3** — Valoração **híbrida** (Q-9):
   - (a) Rares: pesos estáticos sobre os affixes (tier do mod, item level,
     presença de mod valioso), usando **pesos default em cache + pesos do usuário**;
@@ -87,11 +88,12 @@ chaos — avaliar manualmente custa tempo e drops relevantes passam despercebido
 - **FR-6** — Sweep de aba: ação manual **"Precificar esta aba"**; fila
   respeitando rate limit com progresso; resultados **persistidos**; sweep
   posterior não re-busca itens já precificados — só novos/pendentes, ou
-  re-price explícito do usuário (Q-10).
+  re-price explícito do usuário (Q-10). _(pós-MVP — depende de FR-2)_
 - **FR-7** — Histórico: os últimos N vereditos ficam registrados para revisão
   pós-mapa.
-- **FR-8** — UI: layout espelhando o stash do jogo (grid de abas/itens) com
-  painel à direita mostrando valores e menus (Q-3/Q-8).
+- **FR-8** — UI: MVP = campo de colagem + painel de veredito/valores à direita
+  + lista de sessão + config de pesos; grid espelhando o stash do jogo fica
+  **pós-MVP** com FR-12 (Q-3/Q-8).
 - **FR-9** — Serviço local: backend local servindo a UI em `localhost:<porta>`,
   cross-platform (Q-8).
 - **FR-10** — Divergência previsão × mercado: para cada item com estimativa,
@@ -99,6 +101,13 @@ chaos — avaliar manualmente custa tempo e drops relevantes passam despercebido
   comparáveis e sinalizar `barato demais / caro demais`; a divergência alimenta
   o veredito (`VERIFICAR` + razão) e a vista de revisão — o usuário ajusta os
   pesos e o loop confirma na próxima sweep (U-2, ADR-5).
+- **FR-11** — Lista de sessão (MVP): cada item colado entra numa lista de
+  sessão com veredito, valor estimado e total corrente — a "stash virtual" da
+  run (U-1 adaptado: valor do mapa acumulado).
+- **FR-12** — Sincronização OAuth (futura, pós-MVP): conexão de conta
+  `pathofexile.com` (escopo `account:stashes`), token em arquivo criptografado,
+  leitura de abas + polling 60 s; herda o escopo original de FR-1 e habilita
+  FR-2/FR-6/FR-8 completo. Blocker: registro de app junto ao GGG (ADR-4).
 
 ## 6. Requisitos não funcionais (NFR)
 
@@ -127,8 +136,9 @@ chaos — avaliar manualmente custa tempo e drops relevantes passam despercebido
 
 ## 8. Interfaces / contratos
 
-- Entrada: callback OAuth em `http://localhost:<porta>/callback` + JSON da API
-  de stash. **Sem colagem/manual input** (Q-3/Q-6).
+- Entrada (MVP): texto do item copiado no jogo (Ctrl+C → campo de colagem da
+  UI). Callback OAuth `http://127.0.0.1:7391/callback` + JSON da API de stash
+  valem **pós-MVP (FR-12)**. _(escopo alterado 2026-11-27 — ver histórico)_
 - Saída: `{"decision": "PEGAR|VERIFICAR|IGNORAR", "confidence": 0..1, "reasons": [...], "estimate": {"low": .., "high": .., "currency": "chaos"}, "priced_at": .., "source": "weights|trade|ninja"}`
 - Erros: `AUTH_REQUIRED`, `RATE_LIMITED`, `OFFLINE_CACHE`, `ITEM_UNPARSED`.
 
@@ -190,9 +200,9 @@ chaos — avaliar manualmente custa tempo e drops relevantes passam despercebido
 
 ## 12. Critérios de aceitação (AC)
 
-- **AC-1** (FR-1) — **Dado** usuário sem token válido, **quando** conecta a
-  conta via OAuth, **então** token é salvo localmente e o stash é lido sem
-  exigir aba pública.
+- **AC-1** (FR-1) — **Dado** um item válido copiado no jogo, **quando** o
+  usuário cola no app, **então** o texto é parseado sem erro e o veredito é
+  retornado. _(AC do fluxo OAuth: reavaliar na spec de pós-MVP com FR-12)_
 - **AC-2** (FR-3, FR-4, NFR-1) — **Dado** item com cotação disponível e cache
   quente, **quando** avaliado, **então** veredito + razões + range em chaos
   aparecem em < 5 s.
@@ -206,8 +216,12 @@ chaos — avaliar manualmente custa tempo e drops relevantes passam despercebido
   sweep de novo, **então** itens precificados são reapresentados do cache e
   apenas pendentes são buscados; **e quando** pede re-price, **então** busca é
   refeita.
-- **AC-7** (FR-8) — **Dado** usuário conectado, **quando** abre a UI, **então**
-  vê grid de abas/itens espelhando o stash, com painel de valores à direita.
+- **AC-7** (FR-8, pós-MVP) — **Dado** usuário conectado (FR-12), **quando**
+  abre a UI, **então** vê grid de abas/itens espelhando o stash, com painel de
+  valores à direita.
+- **AC-11** (FR-1, FR-11) — **Dado** item colado, **quando** avaliado, **então**
+  o veredito aparece **e** o item entra na lista de sessão com o total
+  atualizado.
 - **AC-8** (FR-3c) — **Dado** um unique, **quando** avaliado, **então** preço
   vem de poe.ninja com a rolagem considerada.
 - **AC-9** (FR-10) — **Dado** item cuja banda prevista diverge da mediana dos
@@ -218,9 +232,9 @@ chaos — avaliar manualmente custa tempo e drops relevantes passam despercebido
 
 ## 13. Plano de testes
 
-- Unitários: motor de pesos/veredito com combos (FR-3, FR-5), calibração
-  previsão×mercado e flags (FR-10), regra R-2 de skip de re-busca (FR-6),
-  validação de config/perfis.
+- Unitários: parser de texto de item colado (FR-1, E-2), motor de pesos/veredito
+  com combos (FR-3, FR-5), calibração previsão×mercado e flags (FR-10),
+  regra R-2 de skip de re-busca (FR-6), validação de config/perfis.
 - Integração: clientes trade/ninja com mock de 429/offline (FR-3, NFR-2, NFR-5);
   fluxo OAuth com mock (FR-1, E-3).
 - Manual: fluxo completo de um mapa + sweep de aba com latência medida
@@ -229,7 +243,7 @@ chaos — avaliar manualmente custa tempo e drops relevantes passam despercebido
 ## 14. Definição de pronto (DoD)
 
 - [x] Q-12/Q-13 respondidas; todas as decisões com linha no histórico
-- [x] FR/NFR/AC revisados e `status: approved` — re-review do incremento FR-5/FR-10 concluído
+- [x] FR/NFR/AC revisados e `status: approved` — MVP por cópia/colagem confirmado (2026-11-27)
 - [x] Design doc criado (OAuth, sweep queue, contrato localhost — Q-3/Q-4/Q-8)
 - [x] Tarefas geradas a partir deste doc
 - [ ] `status: implemented` ao final da implementação
@@ -243,3 +257,5 @@ chaos — avaliar manualmente custa tempo e drops relevantes passam despercebido
 | 2026-11-27 | Q-12 confirmada (TTL/offline); status → approved | Edu |
 | 2026-11-27 | Escopo: FR-5 estendida (combos), FR-10 (divergência previsão×mercado), Q-13 (offline sem valor); status → in-review p/ re-review | Edu |
 | 2026-11-27 | Re-review concluído → approved; escopo corrigido para `account:stashes` (docs GGG) | Edu |
+| 2026-11-27 | MVP = cópia/colagem: FR-1/FR-8/AC-1/AC-7 amendados, FR-11 (lista de sessão) e FR-12 (OAuth futuro) novos, FR-2/FR-6 marcados pós-MVP; status → in-review | Edu |
+| 2026-11-27 | Re-review concluído → approved ("start coding") | Edu |

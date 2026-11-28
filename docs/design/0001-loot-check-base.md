@@ -156,6 +156,8 @@ limpar `priced_item` da aba e re-enquadrar; progresso = contagem de statuses.
 - **Blocker:** o GGG está **sem novas aplicações** ("unable to process new
   applications", docs de 2026-11-04) — checar "Manage applications" no perfil;
   sem app registrado, FR-1 espera o GGG reabrir.
+- **Status 2026-11-27:** escopo movido para **FR-12 (futura)** — o MVP não
+  depende de OAuth (ADR-6: entrada por cópia/colagem).
 
 ### ADR-5: Valoração em três camadas — pesos (usuário) × calibração (mercado) × comparação
 
@@ -196,6 +198,25 @@ limpar `priced_item` da aba e re-enquadrar; progresso = contagem de statuses.
   comparáveis (mods de maior peso entram no query — o mesmo peso, então
   ajustar pesos melhora triagem e busca); calibração precisa de amostras
   mínimas por arquétipo de item.
+
+### ADR-6: Input MVP = colagem explícita; escuta e OAuth pós-MVP
+
+- **Contexto:** probe 2026-11-27 fecha todas as rotas de stash sem OAuth
+  (`/public-stash-tabs` 403, `/stash/<id>` 401, `get-stashes` 404) e o
+  registro GGG está pausado; o MVP precisa de itens reais hoje. Autor decidiu:
+  primeira versão por cópia/colagem, OAuth vira feature futura (2026-11-27).
+- **Opções:** (A) escuta passiva de clipboard; (B) colagem explícita na UI;
+  (C) hotkey global que lê a clipboard; (D) esperar OAuth.
+- **Escolha:** **(B) no MVP**; (C) e (A) como v1.1; (D) → FR-12 (futura).
+- **Por quê:** (B) = um endpoint + parser, sem leitura de clipboard pelo
+  backend (o navegador colona — zero permissão de SO; em Wayland a escuta
+  passiva exigiria `wl-paste --watch`), zero falsos positivos; precedente
+  ToS-safe (Awakened PoE Trade — cópia iniciada pelo usuário). (A) herda o
+  mesmo parser, só muda o gatilho.
+- **Consequências:** MVP parseia o **texto** do item (Ctrl+C) enquanto FR-12
+  consumirá JSON da API — dois formatos, mesmo modelo interno; spec §8,
+  FR-1/FR-8/AC-1/AC-7 amendados e FR-11/FR-12 criados (re-review); a lista de
+  sessão (FR-11) é a "stash virtual" até o OAuth chegar.
 
 ## 5. Riscos e mitigações
 
