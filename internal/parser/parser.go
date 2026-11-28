@@ -25,12 +25,12 @@ const (
 // Item is the shared internal model between the text parser (MVP) and the
 // stash JSON API (post-MVP, FR-12) — see ADR-6.
 type Item struct {
-	Name   string // empty for Normal rarity
-	Base   string
-	Rarity Rarity
-	ILvl   int // 0 when unknown
-	Mods   []string
-	Raw    string
+	Name   string   `json:"name"` // empty for Normal rarity
+	Base   string   `json:"base"`
+	Rarity Rarity   `json:"rarity"`
+	ILvl   int      `json:"ilvl"` // 0 when unknown
+	Mods   []string `json:"mods"`
+	Raw    string   `json:"raw"`
 }
 
 const (
