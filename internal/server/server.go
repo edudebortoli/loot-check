@@ -20,9 +20,13 @@ import (
 )
 
 const (
-	// marketTimeout keeps the verdict inside NFR-1 (< 5 s p95) even when the
-	// trade API is slow: over budget ⇒ weights-only (Q-13), never a hang.
+	// marketTimeout keeps the interactive verdict inside NFR-1 (< 5 s p95):
+	// over budget ⇒ weights-only (Q-13), never a hang.
 	marketTimeout = 4 * time.Second
+	// quickAddMarketTimeout: no quick-add ninguém espera a resposta — o
+	// jogador está no jogo, então o mercado pode ficar até 15 s (necessário
+	// com o limiter calibrado a ~0.35 rps; adds em rajada ficavam sem valor).
+	quickAddMarketTimeout = 15 * time.Second
 	// quoteTTL: comparables cache (Q-12: 30 min).
 	quoteTTL = 30 * time.Minute
 )
@@ -87,12 +91,12 @@ type sessionView struct {
 
 // evaluateText é o pipeline comum entre a colagem e o quick-add (FR-13):
 // parse → veredito por pesos → mercado (ADR-5) → append na sessão (FR-11).
-func (s *Server) evaluateText(text string) (parser.Item, valuation.Verdict, error) {
+func (s *Server) evaluateText(text string, mktTimeout time.Duration) (parser.Item, valuation.Verdict, error) {
 	item, err := parser.Parse(text)
 	if err != nil { // E-2: ITEM_UNPARSED, nunca crash
 		return parser.Item{}, valuation.Verdict{}, err
 	}
-	verdict := s.applyMarket(item, s.engine.Evaluate(item, s.profile))
+	verdict := s.applyMarket(item, s.engine.Evaluate(item, s.profile), mktTimeout)
 
 	var estLow, estHigh *int
 	if verdict.Estimate != nil {
@@ -128,7 +132,7 @@ func (s *Server) handleEvaluate(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "INVALID_JSON")
 		return
 	}
-	item, verdict, err := s.evaluateText(req.Text)
+	item, verdict, err := s.evaluateText(req.Text, marketTimeout)
 	if err != nil {
 		writeEvalErr(w, err)
 		return
@@ -161,15 +165,19 @@ func (s *Server) handleQuickAdd(w http.ResponseWriter, _ *http.Request) {
 }
 
 // HandleHotkey é o callback do grab (FR-13): mesmo caminho do quick-add,
-// feedback por notificação em vez de resposta HTTP.
+// feedback por notificação em vez de resposta HTTP. Roda em goroutine para
+// o loop de eventos do X nunca bloquear (o mercado pode demorar até 15 s).
 func (s *Server) HandleHotkey() {
-	item, verdict, err := s.quickAdd()
-	if err != nil {
-		log.Printf("quick-add: %v", err)
-		return
-	}
-	log.Printf("quick-add: %s %s → %s", item.Rarity, itemLabel(item), verdict.Decision)
-	notify(item, verdict) // best-effort (ADR-7)
+	go func() {
+		item, verdict, err := s.quickAdd()
+		if err != nil {
+			log.Printf("quick-add: %v", err)
+			notifyMsg("Loot Check", humanErr(err)) // feedback mesmo em erro
+			return
+		}
+		log.Printf("quick-add: %s %s → %s", item.Rarity, itemLabel(item), verdict.Decision)
+		notify(item, verdict)
+	}()
 }
 
 func (s *Server) quickAdd() (parser.Item, valuation.Verdict, error) {
@@ -177,7 +185,20 @@ func (s *Server) quickAdd() (parser.Item, valuation.Verdict, error) {
 	if err != nil {
 		return parser.Item{}, valuation.Verdict{}, err
 	}
-	return s.evaluateText(text)
+	return s.evaluateText(text, quickAddMarketTimeout)
+}
+
+func humanErr(err error) string {
+	switch {
+	case errors.Is(err, clipboard.ErrEmpty):
+		return "Clipboard vazia — copie um item (Ctrl+C) primeiro."
+	case errors.Is(err, clipboard.ErrUnavailable):
+		return "Clipboard indisponível."
+	case errors.Is(err, parser.ErrUnparsed):
+		return "Não consegui reconhecer o item copiado."
+	default:
+		return "Erro ao avaliar o item."
+	}
 }
 
 func writeEvalErr(w http.ResponseWriter, err error) {
@@ -252,7 +273,7 @@ func (s *Server) sessionView() sessionView {
 
 // applyMarket: quote cache → trade estimate → calibração → divergência
 // (FR-3b, FR-10, ADR-5). Tudo em best-effort: falha ⇒ veredito só pelos pesos.
-func (s *Server) applyMarket(item parser.Item, verdict valuation.Verdict) valuation.Verdict {
+func (s *Server) applyMarket(item parser.Item, verdict valuation.Verdict, mktTimeout time.Duration) valuation.Verdict {
 	spec, ok := s.buildSpec(item, verdict)
 	if !ok || s.cfg.Trade == nil {
 		return verdict
@@ -267,7 +288,7 @@ func (s *Server) applyMarket(item parser.Item, verdict valuation.Verdict) valuat
 		}
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), marketTimeout)
+	ctx, cancel := context.WithTimeout(context.Background(), mktTimeout)
 	defer cancel()
 	low, high, _, err := s.cfg.Trade.Estimate(ctx, spec)
 	if err != nil {
@@ -313,7 +334,15 @@ func (s *Server) buildSpec(item parser.Item, verdict valuation.Verdict) (trade.S
 		// name + type juntos: name sozinho com status online voltou 1 id
 		// (live 2026-11-27); sem status, name+type devolve 100.
 		return trade.Spec{League: s.cfg.League, Name: item.Name, Base: item.Base}, true
-	case parser.RarityRare, parser.RarityMagic:
+	case parser.RarityMagic:
+		// magic real tem base embutida no nome (linha única) — sem base, a
+		// busca manda TODOS os mods (o cliente só usa os que viram stat id);
+		// "cold damage to attacks" já restringe o resultado a joias
+		if len(item.Mods) == 0 {
+			return trade.Spec{}, false
+		}
+		return trade.Spec{League: s.cfg.League, Base: item.Base, ModLines: item.Mods}, true
+	case parser.RarityRare:
 		if item.Base == "" {
 			return trade.Spec{}, false
 		}
@@ -339,9 +368,13 @@ func notify(item parser.Item, v valuation.Verdict) {
 	if v.Estimate != nil {
 		body += " (" + itoa(v.Estimate.Low) + "–" + itoa(v.Estimate.High) + " " + v.Estimate.Currency + ")"
 	}
+	notifyMsg("Loot Check: "+v.Decision, body)
+}
+
+func notifyMsg(title, body string) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
-	_ = exec.CommandContext(ctx, "notify-send", "-a", "Loot Check", "Loot Check: "+v.Decision, body).Run()
+	_ = exec.CommandContext(ctx, "notify-send", "-a", "Loot Check", title, body).Run()
 }
 
 func itoa(n int) string {

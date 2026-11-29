@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -90,29 +91,44 @@ func (idx *statIndex) re(text string) *regexp.Regexp {
 	if re, ok := idx.compiled[text]; ok {
 		return re
 	}
-	// "#" é o placeholder numérico do trade — mesma convenção dos pesos
-	re := regexp.MustCompile("(?i)" + strings.ReplaceAll(regexp.QuoteMeta(text), "#", `\d+`))
+	// "#" é o placeholder numérico do trade — mesma convenção dos pesos;
+	// aceita decimal ("3.9 Life per second") porque mods reais têm ponto
+	re := regexp.MustCompile("(?i)" + strings.ReplaceAll(regexp.QuoteMeta(text), "#", `\d+(?:\.\d+)?`))
 	idx.compiled[text] = re
 	return re
 }
 
-// match maps a mod line to a trade stat id (same "#" pattern language as our
-// weight patterns — ADR-5). First match wins; returns the first number of the
-// mod as the filter value.
+func hasLetter(s string) bool {
+	return strings.ContainsAny(s, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ")
+}
+
+// match maps a mod line to a trade stat id. Entradas degeneradas (texto "#")
+// casam com qualquer coisa e são puladas; entre os que casam, vence o texto
+// MAIS LONGO (mais específico) — o primeiro-da-lista escolhia stat errado
+// (bug ao vivo 2026-11-28: regen recebeu id "#"). Devolve o primeiro número
+// do mod como valor do filtro.
 func (idx *statIndex) match(mod string) (string, float64, bool) {
+	bestID := ""
+	bestLen := -1
 	for _, cat := range []string{"explicit", "crafted", "implicit"} {
 		for _, e := range idx.byType[cat] {
+			if bestLen >= len(e.Text) || !hasLetter(e.Text) {
+				continue
+			}
 			if idx.re(e.Text).MatchString(mod) {
-				num := 0.0
-				if m := numRe.FindString(mod); m != "" {
-					n, _ := strconv.ParseFloat(m, 64)
-					num = n
-				}
-				return e.ID, num, true
+				bestID, bestLen = e.ID, len(e.Text)
 			}
 		}
 	}
-	return "", 0, false
+	if bestID == "" {
+		return "", 0, false
+	}
+	num := 0.0
+	if m := numRe.FindString(mod); m != "" {
+		n, _ := strconv.ParseFloat(m, 64)
+		num = n
+	}
+	return bestID, num, true
 }
 
 func (c *Client) ensureStats(ctx context.Context) (*statIndex, error) {
@@ -319,6 +335,7 @@ func (c *Client) Estimate(ctx context.Context, spec Spec) (low, high, n int, err
 		}
 	}
 	if len(chaos) == 0 {
+		log.Printf("trade estimate: ids=%d listings=%d chaos=0", len(ids), len(prices)) // TEMP debug
 		return 0, 0, 0, ErrNoResults
 	}
 	sort.Float64s(chaos)

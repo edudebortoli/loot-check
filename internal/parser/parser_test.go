@@ -78,6 +78,40 @@ func TestParseMagic(t *testing.T) {
 	}
 }
 
+// Formato avançado real (2026-11-28): magic com UMA linha de cabeçalho e
+// anotações "{ Prefix Modifier ... }" que não são mods.
+func TestParseMagicAnnotated(t *testing.T) {
+	item, err := Parse(fixture(t, "magic-annotated.txt"))
+	if err != nil {
+		t.Fatalf("Parse: %v", err)
+	}
+	if item.Name != "Entombing Coral Amulet of the Gods" {
+		t.Errorf("Name = %q", item.Name)
+	}
+	if item.Base != "" {
+		t.Errorf("Base = %q, queria vazia (magic de linha única)", item.Base)
+	}
+	if item.ILvl != 86 {
+		t.Errorf("ILvl = %d", item.ILvl)
+	}
+	if len(item.Mods) != 3 {
+		t.Fatalf("Mods = %v, queria 3 (sem anotações)", item.Mods)
+	}
+	for _, m := range item.Mods {
+		if strings.HasPrefix(strings.TrimSpace(m), "{") {
+			t.Errorf("anotação vazou como mod: %q", m)
+		}
+	}
+	if !slices.Contains(item.Mods, "+54 to Strength") {
+		t.Errorf("mod de suffix faltando (ranges devem ser removidos): %v", item.Mods)
+	}
+	for _, m := range item.Mods {
+		if strings.Contains(m, "(") {
+			t.Errorf("range do tier vazou no mod: %q", m)
+		}
+	}
+}
+
 func TestParseNormal(t *testing.T) {
 	item, err := Parse(fixture(t, "normal.txt"))
 	if err != nil {

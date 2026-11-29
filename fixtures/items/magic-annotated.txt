@@ -1,0 +1,16 @@
+Item Class: Amulets
+Rarity: Magic
+Entombing Coral Amulet of the Gods
+--------
+Requirements:
+Level: 65
+--------
+Item Level: 86
+--------
+{ Implicit Modifier — Life }
+Regenerate 3.9(2-4) Life per second
+--------
+{ Prefix Modifier "Entombing" (Tier: 1) — Damage, Elemental, Cold, Attack }
+Adds 20(17-22) to 36(34-40) Cold Damage to Attacks
+{ Suffix Modifier "of the Gods" (Tier: 1) — Attribute }
++54(51-55) to Strength

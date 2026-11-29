@@ -257,3 +257,9 @@ shortcutInput.addEventListener("keydown", (e: KeyboardEvent) => {
 
 void loadSession();
 void loadShortcut();
+
+// a página se atualiza sozinha enquanto você joga (FR-11/AC-11 — sem F5)
+setInterval(() => void loadSession(), 2500);
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) void loadSession();
+});

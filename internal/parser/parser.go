@@ -5,6 +5,7 @@ package parser
 import (
 	"errors"
 	"fmt"
+	"regexp"
 	"strconv"
 	"strings"
 )
@@ -107,11 +108,17 @@ func Parse(text string) (Item, error) {
 		}
 		item.Base = header[0]
 	default:
-		if len(header) < 2 {
+		switch {
+		case rarity == RarityMagic && len(header) == 1:
+			// magic real copia UMA linha só (base embutida no nome) —
+			// verificado com o Entombing Coral Amulet (2026-11-28)
+			item.Name = header[0]
+		case len(header) >= 2:
+			item.Name = header[0]
+			item.Base = header[len(header)-1]
+		default:
 			return Item{}, fmt.Errorf("%w: cabeçalho sem nome/base (%q)", ErrUnparsed, header)
 		}
-		item.Name = header[0]
-		item.Base = header[len(header)-1]
 	}
 
 	// sections
@@ -137,14 +144,28 @@ func Parse(text string) (Item, error) {
 				item.ILvl = n
 			}
 		case hasAnyPrefix(firstLine, labeledModSections):
-			item.Mods = append(item.Mods, sec[1:]...)
+			for _, m := range sec[1:] {
+				item.Mods = append(item.Mods, stripRanges(m))
+			}
 		case hasAnyPrefix(firstLine, metadataLabels):
 			// skip (requirements, sockets, note, allocates, ...)
 		default:
-			item.Mods = append(item.Mods, sec...)
+			for _, m := range sec {
+				item.Mods = append(item.Mods, stripRanges(m))
+			}
 		}
 	}
 	return item, nil
+}
+
+// rangeRe: o formato avançado de cópia embute a faixa do tier no mod —
+// "+54(51-55) to Strength" — e ela quebra os patterns "#" (2026-11-28).
+// Os números FORA do parêntese são o valor rolado: remover "(51-55)" devolve
+// "+54 to Strength", que casa com os pesos e com o value:{min} do trade.
+var rangeRe = regexp.MustCompile(`\([^()]*\)`)
+
+func stripRanges(s string) string {
+	return strings.TrimSpace(rangeRe.ReplaceAllString(s, ""))
 }
 
 func hasAnyPrefix(lower string, prefixes []string) bool {
@@ -161,7 +182,15 @@ func splitLines(s string) []string {
 	raw := strings.Split(s, "\n")
 	out := make([]string, 0, len(raw))
 	for _, l := range raw {
-		out = append(out, strings.TrimRight(l, " \t"))
+		t := strings.TrimRight(l, " 	")
+		// formato avançado de cópia (Alt): "{ Prefix Modifier ... (Tier: 1) }"
+		// é anotação, não mod — removida na raiz para as seções não virarem
+		// "mods" (ex.: Entombing Coral Amulet, 2026-11-28)
+		trimmed := strings.TrimSpace(t)
+		if strings.HasPrefix(trimmed, "{") && strings.HasSuffix(trimmed, "}") {
+			continue
+		}
+		out = append(out, t)
 	}
 	return out
 }
