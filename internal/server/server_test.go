@@ -113,6 +113,41 @@ func TestQuickAddFromClipboard(t *testing.T) {
 	}
 }
 
+// Ctrl+F sem item em hover: clipboard inalterada e igual à última → não
+// duplica na pilha (CLIPBOARD_UNCHANGED).
+func TestQuickAddUnchangedBlocked(t *testing.T) {
+	dir := t.TempDir()
+	item := fixtureText(t, "rare.txt")
+	if err := os.WriteFile(filepath.Join(dir, "item.txt"), []byte(item), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	shimClipboard(t, `cat "`+filepath.Join(dir, `item.txt`)+`"`)
+	ts := newTestServer(t, deadTrade(t))
+
+	resp1, err := http.Post(ts.URL+"/api/quick-add", "application/json", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp1.Body.Close()
+	if resp1.StatusCode != http.StatusOK {
+		t.Fatalf("1º quick-add = %d, queria 200", resp1.StatusCode)
+	}
+
+	resp2, err := http.Post(ts.URL+"/api/quick-add", "application/json", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp2.Body.Close()
+	if resp2.StatusCode != http.StatusBadRequest {
+		t.Fatalf("2º quick-add = %d, queria 400", resp2.StatusCode)
+	}
+	var e struct{ Error string }
+	json.NewDecoder(resp2.Body).Decode(&e)
+	if e.Error != "CLIPBOARD_UNCHANGED" {
+		t.Errorf("error = %q", e.Error)
+	}
+}
+
 func TestQuickAddClipboardDown(t *testing.T) {
 	shimClipboard(t, "exit 1")
 	ts := newTestServer(t, deadTrade(t))

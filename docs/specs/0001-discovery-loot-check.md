@@ -12,8 +12,8 @@ supersedes: null
 # Spec 0001 — Discovery: Loot Check para Path of Exile
 
 > Spec de arranque (ver hub [[Loot Check — Spec Driven Dev]]). Q-1..Q-13 respondidas
-> em 2026-11-27 (ver §11). **Aprovada** — MVP por cópia/colagem confirmado pelo
-> autor em 2026-11-27 ("start coding"); OAuth/sweep/grid = FR-12 pós-MVP.
+> em 2026-11-27 (ver §11). **Aprovada** — quick-add no MVP confirmado; o atalho
+> é do **próprio app** (grab, FR-13/FR-14, ADR-7 v2), não do compositor.
 
 ## 1. Problema
 
@@ -66,11 +66,12 @@ chaos — avaliar manualmente custa tempo e drops relevantes passam despercebido
 > Congelados em 2026-11-27. FR-1 reescrito de captura manual para OAuth
 > (Q-3/Q-6) antes de qualquer tarefa/commit referenciar os IDs.
 
-- **FR-1** — Entrada de itens (MVP = cópia/colagem): o usuário copia o item no
-  jogo (Ctrl+C) e o submete ao app por colagem explícita na UI; o sistema
-  parseia o texto do item. Pós-MVP: hotkey global, escuta passiva de clipboard
-  (v1.1) e sincronização OAuth (FR-12). O escopo OAuth original de FR-1 foi
-  movido para FR-12 em 2026-11-27.
+- **FR-1** — Entrada de itens (MVP = cópia/colagem + quick-add): o usuário
+  copia o item no jogo (Ctrl+C) e o submete ao app por (a) colagem explícita
+  na UI ou (b) **atalho global** → o app **envia o Ctrl+C sozinho**
+  (auto-copy, ADR-7) e lê a clipboard (FR-13), sem abrir a UI e sem o
+  jogador copiar antes. Pós-MVP: escuta passiva de clipboard (v1.1) e
+  sincronização OAuth (FR-12). O escopo OAuth original de FR-1 vive em FR-12.
 - **FR-2** — Sincronização de stash: leitura de abas e itens via API,
   polling ~60 s enquanto o app está aberto. _(pós-MVP — depende de FR-12)_
 - **FR-3** — Valoração **híbrida** (Q-9):
@@ -108,6 +109,16 @@ chaos — avaliar manualmente custa tempo e drops relevantes passam despercebido
   `pathofexile.com` (escopo `account:stashes`), token em arquivo criptografado,
   leitura de abas + polling 60 s; herda o escopo original de FR-1 e habilita
   FR-2/FR-6/FR-8 completo. Blocker: registro de app junto ao GGG (ADR-4).
+- **FR-13** — Quick-add: o **próprio app registra o atalho global** (grab de
+  tecla, estilo Awakened PoE Trade); ao disparar, lê a clipboard do sistema
+  (cadeia `wl-paste` → `pbpaste` → `powershell`) e roda o mesmo pipeline de
+  avaliação/pilha da colagem, com feedback por notificação desktop (ADR-7).
+- **FR-14** — Atalho configurável na UI: o usuário muda o combo (default
+  `Ctrl+F`) num campo de captura na UI; o app **re-registra o grab na hora**
+  e persiste a escolha; status (ativo / tecla em uso / indisponível) visível
+  na UI. Grab X11 cobre o caso de uso — jogo em XWayland (verificado
+  2026-11-28); com foco em janela Wayland nativa o combo não dispara (usar
+  colagem) — v1.1 avalia o protocolo `hyprland-global-shortcuts`.
 
 ## 6. Requisitos não funcionais (NFR)
 
@@ -136,9 +147,10 @@ chaos — avaliar manualmente custa tempo e drops relevantes passam despercebido
 
 ## 8. Interfaces / contratos
 
-- Entrada (MVP): texto do item copiado no jogo (Ctrl+C → campo de colagem da
-  UI). Callback OAuth `http://127.0.0.1:7391/callback` + JSON da API de stash
-  valem **pós-MVP (FR-12)**. _(escopo alterado 2026-11-27 — ver histórico)_
+- Entrada (MVP): texto do item copiado no jogo — (a) campo de colagem da UI ou
+  (b) atalho global → `POST /api/quick-add` lendo a clipboard (FR-13).
+  Callback OAuth `http://127.0.0.1:7391/callback` + JSON da API de stash
+  valem **pós-MVP (FR-12)**. _(escopo alterado 2026-11-27/28 — ver histórico)_
 - Saída: `{"decision": "PEGAR|VERIFICAR|IGNORAR", "confidence": 0..1, "reasons": [...], "estimate": {"low": .., "high": .., "currency": "chaos"}, "priced_at": .., "source": "weights|trade|ninja"}`
 - Erros: `AUTH_REQUIRED`, `RATE_LIMITED`, `OFFLINE_CACHE`, `ITEM_UNPARSED`.
 
@@ -222,6 +234,11 @@ chaos — avaliar manualmente custa tempo e drops relevantes passam despercebido
 - **AC-11** (FR-1, FR-11) — **Dado** item colado, **quando** avaliado, **então**
   o veredito aparece **e** o item entra na lista de sessão com o total
   atualizado.
+- **AC-12** (FR-13) — **Dado** item na clipboard, **quando** o atalho global é
+  pressionado, **então** o item entra na pilha (sessão) com veredito, sem
+  abrir a UI.
+- **AC-13** (FR-14) — **Dado** atalho alterado na UI, **quando** salvo, **então**
+  o app re-registra o grab: o combo antigo não dispara e o novo dispara.
 - **AC-8** (FR-3c) — **Dado** um unique, **quando** avaliado, **então** preço
   vem de poe.ninja com a rolagem considerada.
 - **AC-9** (FR-10) — **Dado** item cuja banda prevista diverge da mediana dos
@@ -243,7 +260,7 @@ chaos — avaliar manualmente custa tempo e drops relevantes passam despercebido
 ## 14. Definição de pronto (DoD)
 
 - [x] Q-12/Q-13 respondidas; todas as decisões com linha no histórico
-- [x] FR/NFR/AC revisados e `status: approved` — MVP por cópia/colagem confirmado (2026-11-27)
+- [x] FR/NFR/AC revisados e `status: approved` — quick-add no MVP confirmado (2026-11-28, mecanismo: grab in-app)
 - [x] Design doc criado (OAuth, sweep queue, contrato localhost — Q-3/Q-4/Q-8)
 - [x] Tarefas geradas a partir deste doc
 - [ ] `status: implemented` ao final da implementação
@@ -259,3 +276,6 @@ chaos — avaliar manualmente custa tempo e drops relevantes passam despercebido
 | 2026-11-27 | Re-review concluído → approved; escopo corrigido para `account:stashes` (docs GGG) | Edu |
 | 2026-11-27 | MVP = cópia/colagem: FR-1/FR-8/AC-1/AC-7 amendados, FR-11 (lista de sessão) e FR-12 (OAuth futuro) novos, FR-2/FR-6 marcados pós-MVP; status → in-review | Edu |
 | 2026-11-27 | Re-review concluído → approved ("start coding") | Edu |
+| 2026-11-28 | MVP + quick-add por atalho global (FR-13) e atalho configurável na UI (FR-14), AC-12/AC-13; Ctrl+F default; status → in-review | Edu |
+| 2026-11-28 | Autor corrige mecanismo: atalho do **próprio app** (grab estilo Awakened), não bind do compositor — FR-13/FR-14/AC-13 reescritos (ADR-7 v2); status → approved | Edu |
+| 2026-11-28 | FR-1: **auto-copy** — o atalho envia Ctrl+C (XTEST) antes de ler a clipboard; jogador só aperta Ctrl+F (ADR-7 v3, pedido do autor) | Edu |

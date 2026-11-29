@@ -260,6 +260,17 @@ limpar `priced_item` da aba e re-enquadrar; progresso = contagem de statuses.
   Teste live: `tools/xtestkey` (XTEST) simula a tecla — AC-12 verificada de
   ponta a ponta sem precisar do jogo aberto.
 
+- **v3 — auto-copy (2026-11-28, pedido do autor: "só Ctrl+F"):** o quick-add
+  **envia o próprio Ctrl+C** (XTEST) para a janela focada antes de ler a
+  clipboard — jogador passa a mouse + Ctrl+F, sem copiar antes. Encaixa nas
+  regras de macro da GGG (invocado manualmente, uma função, uma ação — o
+  keystroke). Fluxo: baseline da clipboard → `SendChord("CTRL+C")` →
+  `WaitForChange(baseline, 800 ms)` → avalia; clipboard igual à última →
+  `CLIPBOARD_UNCHANGED` (Ctrl+F sem item em hover não duplica na pilha);
+  debounce de 500 ms do grab impede loop se o usuário escolher CTRL+C como
+  atalho. Verificado ao vivo com o jogo rodando: chord copiou os itens em
+  hover (Arcanist Gloves, Beast Scarab) direto para a pilha.
+
 ## 5. Riscos e mitigações
 
 | Risco | Impacto | Mitigation |

@@ -34,6 +34,10 @@ const (
 
 var errStore = errors.New("STORE_ERROR")
 
+// errNoNewCopy: o auto-copy não trouxe nada novo (Ctrl+F sem item em hover
+// re-enviaria o item anterior para a pilha).
+var errNoNewCopy = errors.New("sem item novo na clipboard")
+
 type Config struct {
 	League string
 	Trade  *trade.Client
@@ -56,6 +60,10 @@ type Server struct {
 	profile   valuation.Profile
 	grabber   Grabber
 	hub       *sseHub
+	// lastQuickAdd: conteúdo já enviado p/ a pilha — detecta Ctrl+F sem
+	// item em hover (clipboard inalterada) e evita duplicar.
+	qaMu         sync.Mutex
+	lastQuickAdd string
 }
 
 func New(st *store.Store, profile valuation.Profile, cfg Config) *Server {
@@ -175,6 +183,8 @@ func (s *Server) handleQuickAdd(w http.ResponseWriter, _ *http.Request) {
 		switch {
 		case errors.Is(err, clipboard.ErrEmpty):
 			writeErr(w, http.StatusBadRequest, "CLIPBOARD_EMPTY")
+		case errors.Is(err, errNoNewCopy):
+			writeErr(w, http.StatusBadRequest, "CLIPBOARD_UNCHANGED")
 		case errors.Is(err, clipboard.ErrUnavailable):
 			writeErr(w, http.StatusBadRequest, "CLIPBOARD_UNAVAILABLE")
 		case errors.Is(err, parser.ErrUnparsed):
@@ -206,17 +216,47 @@ func (s *Server) HandleHotkey() {
 }
 
 func (s *Server) quickAdd() (parser.Item, valuation.Verdict, error) {
-	text, err := clipboard.Read()
+	// UX (2026-11-28): só Ctrl+F — o APP manda o Ctrl+C no jogo antes
+	// (macro manual de uma ação, dentro das regras da GGG). O debounce do
+	// grab (500 ms) impede loop caso o usuário escolha CTRL+C como atalho.
+	baseline, _ := clipboard.Read() // melhor esforço: pode estar vazia
+	if err := hotkey.SendChord("CTRL+C"); err != nil {
+		log.Printf("auto-copy: %v", err) // segue: talvez a clipboard já tenha o item
+	} else {
+		time.Sleep(80 * time.Millisecond) // dá tempo do jogo processar
+	}
+	text, err := clipboard.WaitForChange(baseline, 800*time.Millisecond)
 	if err != nil {
 		return parser.Item{}, valuation.Verdict{}, err
 	}
-	return s.evaluateText(text, quickAddMarketTimeout)
+	if text != baseline {
+		log.Printf("auto-copy: clipboard nova")
+	} else {
+		log.Printf("auto-copy: clipboard inalterada")
+	}
+
+	s.qaMu.Lock()
+	unchanged := text == s.lastQuickAdd
+	s.qaMu.Unlock()
+	if unchanged {
+		return parser.Item{}, valuation.Verdict{}, errNoNewCopy
+	}
+
+	item, verdict, err := s.evaluateText(text, quickAddMarketTimeout)
+	if err == nil {
+		s.qaMu.Lock()
+		s.lastQuickAdd = text
+		s.qaMu.Unlock()
+	}
+	return item, verdict, err
 }
 
 func humanErr(err error) string {
 	switch {
 	case errors.Is(err, clipboard.ErrEmpty):
 		return "Clipboard vazia — copie um item (Ctrl+C) primeiro."
+	case errors.Is(err, errNoNewCopy):
+		return "Nada novo na clipboard — passe o mouse sobre o item e aperte o atalho."
 	case errors.Is(err, clipboard.ErrUnavailable):
 		return "Clipboard indisponível."
 	case errors.Is(err, parser.ErrUnparsed):

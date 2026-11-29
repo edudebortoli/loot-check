@@ -309,6 +309,58 @@ func (g *Grabber) Close() {
 	}
 }
 
+// SendChord pressiona uma combinação via XTEST na janela focada — usado
+// pelo quick-add para copiar o item em hover (Ctrl+C) sem o jogador soltar
+// o mouse (UX 2026-11-28: só Ctrl+F). Não mexe no foco: o evento vai para a
+// janela que já está focada (o jogo). Regras de macro da GGG: invocada
+// manualmente pelo usuário, uma função, uma ação — cabe.
+func SendChord(combo string) error {
+	mods, key, _, err := ParseCombo(combo)
+	if err != nil {
+		return err
+	}
+	display := os.Getenv("DISPLAY")
+	if display == "" {
+		return fmt.Errorf("DISPLAY não definido")
+	}
+	conn, err := xgb.NewConnDisplay(display)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	if err := xtest.Init(conn); err != nil {
+		return err
+	}
+	keycode, err := ResolveKeycode(conn, key)
+	if err != nil {
+		return err
+	}
+	root := xproto.Setup(conn).DefaultScreen(conn).Root
+	var modCodes []xproto.Keycode
+	for _, name := range modKeyNames(mods) {
+		mc, err := ResolveKeycode(conn, name)
+		if err != nil {
+			return err
+		}
+		if err := xtest.FakeInputChecked(conn, xproto.KeyPress, byte(mc), xproto.TimeCurrentTime, root, 0, 0, 0).Check(); err != nil {
+			return err
+		}
+		modCodes = append(modCodes, mc)
+	}
+	if err := xtest.FakeInputChecked(conn, xproto.KeyPress, byte(keycode), xproto.TimeCurrentTime, root, 0, 0, 0).Check(); err != nil {
+		return err
+	}
+	if err := xtest.FakeInputChecked(conn, xproto.KeyRelease, byte(keycode), xproto.TimeCurrentTime, root, 0, 0, 0).Check(); err != nil {
+		return err
+	}
+	for i := len(modCodes) - 1; i >= 0; i-- {
+		if err := xtest.FakeInputChecked(conn, xproto.KeyRelease, byte(modCodes[i]), xproto.TimeCurrentTime, root, 0, 0, 0).Check(); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // Simulate pressiona e solta o combo via XTEST — usada por tools/xtestkey
 // para verificar AC-12 ao vivo sem o jogo aberto.
 func Simulate(display, combo string) error {

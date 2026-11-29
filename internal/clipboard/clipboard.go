@@ -57,3 +57,24 @@ func Read() (string, error) {
 	}
 	return "", fmt.Errorf("%w: %v", ErrUnavailable, lastErr)
 }
+
+// WaitForChange espera a clipboard divergir de baseline — o auto-copy do
+// quick-add enviou Ctrl+C e o jogo leva alguns ms para preencher (o ponte
+// do Hyprland também). No timeout devolve o que havia (re-check do mesmo
+// item continua funcionando).
+func WaitForChange(baseline string, timeout time.Duration) (string, error) {
+	deadline := time.Now().Add(timeout)
+	for {
+		text, err := Read()
+		if err == nil && text != baseline {
+			return text, nil
+		}
+		if time.Now().After(deadline) {
+			if err != nil {
+				return "", err // segue vazio/indisponível
+			}
+			return baseline, nil // inalterada
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+}
