@@ -172,3 +172,37 @@ aside {
 .hk-status.active { color: var(--pegar); }
 .hk-status.in_use { color: var(--verificar); }
 .hk-status.unavailable { color: var(--ignorar); }
+
+/* detalhe do item: mods + edição de peso (FR-5, T-4.3) */
+.session-item { cursor: pointer; }
+.item-detail {
+  grid-column: 1 / -1;
+  background: #0e0e11;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  margin-top: 6px;
+  padding: 8px 10px;
+}
+.detail-title { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 1px; margin-bottom: 6px; }
+.mod-row {
+  display: grid;
+  grid-template-columns: 1fr 170px 70px;
+  gap: 8px;
+  align-items: center;
+  padding: 4px 0;
+  border-bottom: 1px dashed #23232a;
+  font: 12px/1.4 ui-monospace, monospace;
+}
+.mod-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
+.mod-cur { color: var(--gold); font-size: 11px; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mod-input {
+  width: 64px;
+  background: #1a1a20;
+  border: 1px solid var(--border);
+  color: var(--text);
+  border-radius: 3px;
+  padding: 2px 6px;
+  text-align: right;
+  font-size: 12px;
+}
+.mod-input:focus { outline: 1px solid var(--gold); border-color: var(--gold); }

@@ -127,6 +127,56 @@ func TestQuickAddClipboardDown(t *testing.T) {
 	}
 }
 
+func TestWeightsEndpoints(t *testing.T) {
+	ts := newTestServer(t, deadTrade(t))
+
+	// perfil default
+	resp, err := http.Get(ts.URL + "/api/weights")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var p valuation.Profile
+	json.NewDecoder(resp.Body).Decode(&p)
+	resp.Body.Close()
+	if p.Name != "default" || p.ModWeights["# to maximum Life"] != 30 {
+		t.Fatalf("perfil default = %+v", p)
+	}
+
+	// editar o peso do life (30 → 40) e salvar
+	p.ModWeights["# to maximum Life"] = 40
+	body, _ := json.Marshal(p)
+	resp2, err := http.Post(ts.URL+"/api/weights", "application/json", bytes.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp2.Body.Close()
+	if resp2.StatusCode != http.StatusOK {
+		t.Fatalf("POST status = %d", resp2.StatusCode)
+	}
+
+	// reflete no GET…
+	resp3, _ := http.Get(ts.URL + "/api/weights")
+	var p2 valuation.Profile
+	json.NewDecoder(resp3.Body).Decode(&p2)
+	resp3.Body.Close()
+	if p2.ModWeights["# to maximum Life"] != 40 {
+		t.Errorf("GET após salvar = %v, queria 40", p2.ModWeights["# to maximum Life"])
+	}
+
+	// …e na próxima avaliação (AC-5): score do rare.txt sobe 79 → 89
+	item := fixtureText(t, "rare.txt")
+	resp4 := postJSON(t, ts.URL+"/api/evaluate", map[string]string{"text": item})
+	var out struct {
+		Verdict struct {
+			Score float64 `json:"score"`
+		} `json:"verdict"`
+	}
+	json.NewDecoder(resp4.Body).Decode(&out)
+	if out.Verdict.Score != 89 {
+		t.Errorf("score = %v, queria 89 (life 40 + demais)", out.Verdict.Score)
+	}
+}
+
 func TestShortcutEndpoints(t *testing.T) {
 	ts := newTestServer(t, deadTrade(t))
 

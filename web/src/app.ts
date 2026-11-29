@@ -41,6 +41,14 @@ interface ShortcutState {
   error?: string;
 }
 
+interface WeightsProfile {
+  name: string;
+  mod_weights: Record<string, number>;
+  combo_weights: Record<string, number>;
+  pegar_min: number;
+  verificar_min: number;
+}
+
 const $ = (id: string): HTMLElement => document.getElementById(id) as HTMLElement;
 
 const RARITY_LABEL: Record<string, string> = {
@@ -96,6 +104,9 @@ function renderVerdict(item: EvaluateResponse["item"], v: Verdict): void {
   }
 }
 
+let weightsCache: WeightsProfile | null = null;
+let openItemId: number | null = null;
+
 function renderSession(view: SessionView): void {
   ($("total").querySelector("b") as HTMLElement).textContent =
     String(Math.round(view.total_value * 10) / 10);
@@ -105,6 +116,7 @@ function renderSession(view: SessionView): void {
   list.innerHTML = "";
   $("session-empty").hidden = view.count > 0;
 
+  const liById = new Map<number, HTMLElement>();
   for (const it of view.items) {
     const li = document.createElement("li");
     li.className = "session-item";
@@ -123,7 +135,155 @@ function renderSession(view: SessionView): void {
     est.textContent = estimateLabel(it.estimate_low, it.estimate_high);
 
     li.append(label, dec, est);
+    li.addEventListener("click", () => toggleDetail(li, it)); // FR-5: clique p/ editar pesos
     list.appendChild(li);
+    liById.set(it.id, li);
+  }
+
+  // reabre o detalhe que estava aberto (o poll re-renderiza a lista)
+  if (openItemId != null) {
+    const li = liById.get(openItemId);
+    const it = view.items.find((i) => i.id === openItemId);
+    if (li && it) openDetail(li, it);
+    else openItemId = null;
+  }
+}
+
+// --- pesos: clique no item → mods com edição inline (FR-5, T-4.3) -----------
+
+function toggleDetail(li: HTMLElement, item: SessionItem): void {
+  const existing = li.querySelector(".item-detail");
+  if (existing) {
+    existing.remove();
+    openItemId = null;
+    return;
+  }
+  openDetail(li, item);
+}
+
+function openDetail(li: HTMLElement, item: SessionItem): void {
+  document.querySelector(".item-detail")?.remove();
+  openItemId = item.id;
+  const div = document.createElement("div");
+  div.className = "item-detail";
+  const head = document.createElement("div");
+  head.className = "detail-title";
+  head.textContent = `${item.rarity} · ilvl ${item.ilvl || "?"} · clique para fechar`;
+  div.appendChild(head);
+  li.appendChild(div);
+
+  if (item.mods.length === 0) {
+    const none = document.createElement("div");
+    none.className = "empty";
+    none.textContent = "sem mods registrados";
+    div.appendChild(none);
+    return;
+  }
+  void loadWeights(true).then((p) => {
+    if (!p) {
+      const err = document.createElement("div");
+      err.className = "empty";
+      err.textContent = "não foi possível carregar os pesos";
+      div.appendChild(err);
+      return;
+    }
+    for (const mod of item.mods) div.appendChild(modRow(p, mod));
+  });
+}
+
+// pattern "#" → regex (mesma convenção do motor Go)
+function patternToRegex(pattern: string): RegExp {
+  const esc = pattern.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(esc.replace(/#/g, "\\d+(?:\\.\\d+)?"), "i");
+}
+
+// "+54 to Strength" → "# to Strength" (padrão novo, se nenhum existir)
+function derivePattern(mod: string): string {
+  return mod.replace(/\d+(?:\.\d+)?/g, "#");
+}
+
+// melhor (maior peso) padrão do perfil que casa com o mod — espelha o motor
+function findWeight(p: WeightsProfile, mod: string): { key: string; weight: number } | null {
+  let best: { key: string; weight: number } | null = null;
+  for (const [k, w] of Object.entries(p.mod_weights)) {
+    try {
+      if (patternToRegex(k).test(mod) && (!best || w > best.weight)) {
+        best = { key: k, weight: w };
+      }
+    } catch {
+      /* padrão inválido no perfil — ignora */
+    }
+  }
+  return best;
+}
+
+async function loadWeights(force = false): Promise<WeightsProfile | null> {
+  if (weightsCache && !force) return weightsCache;
+  try {
+    const resp = await fetch("/api/weights");
+    if (resp.ok) {
+      weightsCache = (await resp.json()) as WeightsProfile;
+      return weightsCache;
+    }
+  } catch {
+    /* servidor indisponível */
+  }
+  return null;
+}
+
+function modRow(p: WeightsProfile, mod: string): HTMLElement {
+  const row = document.createElement("div");
+  row.className = "mod-row";
+
+  const text = document.createElement("span");
+  text.className = "mod-text";
+  text.textContent = mod;
+  text.title = mod;
+
+  const cur = findWeight(p, mod);
+  const curSpan = document.createElement("span");
+  curSpan.className = "mod-cur";
+  curSpan.textContent = cur ? `${cur.weight} · ${cur.key}` : "— sem peso";
+
+  const input = document.createElement("input");
+  input.type = "number";
+  input.step = "1";
+  input.className = "mod-input";
+  input.dataset.editing = "1";
+  input.value = cur ? String(cur.weight) : "";
+  input.placeholder = "peso";
+  input.title = "novo peso deste mod";
+  input.addEventListener("change", () => void saveModWeight(mod, parseFloat(input.value), curSpan));
+
+  row.append(text, curSpan, input);
+  return row;
+}
+
+async function saveModWeight(mod: string, val: number, curSpan: HTMLElement): Promise<void> {
+  if (Number.isNaN(val)) return;
+  const fresh = await loadWeights(true); // perfil fresco: não pisar em edição concorrente
+  if (!fresh) {
+    setStatus("não foi possível carregar os pesos");
+    return;
+  }
+  const matched = findWeight(fresh, mod);
+  const key = matched ? matched.key : derivePattern(mod);
+  fresh.mod_weights[key] = val;
+  try {
+    const resp = await fetch("/api/weights", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(fresh),
+    });
+    if (!resp.ok) {
+      setStatus("falha ao salvar o peso");
+      return;
+    }
+    weightsCache = fresh;
+    curSpan.textContent = `${val} · ${key}`;
+    setStatus(`peso salvo: ${key} = ${val} (vale p/ próximos itens)`);
+  } catch {
+    setStatus("servidor indisponível");
   }
 }
 
@@ -259,7 +419,11 @@ void loadSession();
 void loadShortcut();
 
 // a página se atualiza sozinha enquanto você joga (FR-11/AC-11 — sem F5)
-setInterval(() => void loadSession(), 2500);
+setInterval(() => {
+  const ae = document.activeElement as HTMLElement | null;
+  if (ae && ae.tagName === "INPUT" && ae.closest(".item-detail")) return; // não puxa o tapete de baixo de quem edita
+  void loadSession();
+}, 2500);
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden) void loadSession();
 });

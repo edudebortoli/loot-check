@@ -41,6 +41,8 @@ date: 2026-11-27
 
 - [ ] **T-2.1** — Motor de pesos: mods + combos, perfis (load/save/import/export).
   _(FR-5, AC-5)_
+  _parcial: load/save + troca ao vivo com lock feitos (GET/POST /api/weights,
+  AC-5 verificada ao vivo: score 79→99→79); pendente: import/export de perfil_
 - [x] **T-2.2** — Pesos default curados (seed) para rares e uniques. _(FR-5)_
 - [x] **T-2.3** — Motor de veredito: `PEGAR|VERIFICAR|IGNORAR` + confiança +
   razões + range. _(FR-4, AC-2, AC-4)_
@@ -64,6 +66,9 @@ date: 2026-11-27
 - [x] **T-4.2** — UI: campo de colagem + painel de veredito/valores + lista de
   sessão. _(FR-8 MVP, AC-11)_
 - [ ] **T-4.3** — UI de pesos/combos + vista de divergência. _(FR-5, FR-10)_
+  _parcial: clique no item da sessão abre os mods com peso atual + edição
+  inline (padrão derivado do mod quando não existe); pendente: UI de combos,
+  limiares e vista de divergência_
 - [ ] **T-4.4** — i18n PT-BR/EN. _(NFR-4)_
 - [x] **T-4.5** — UI de configuração do atalho: campo de captura de combo +
   status (ativo/em uso/indisponível). _(FR-14, AC-13)_
@@ -99,3 +104,4 @@ date: 2026-11-27
 | 2026-11-27 | T-4.1, T-4.2 | UI TS+esbuild embutida (colagem, painel de veredito à direita, sessão com total); bug: FileServer só em `/` dava 404 nos assets; sessão restaura do db após restart |
 | 2026-11-28 | T-1.5, T-1.6, T-4.5 | quick-add + grab X11 in-app (ADR-7 v2) + UI do atalho; AC-12/AC-13 verificadas ao vivo via XTEST; 3 bugs reais: formato real começa com `Item Class:` (parser rejeitava), auto-repeat do X (debounce 500ms), botão do mouse no state (260 ≠ 4 → buttonMask) |
 | 2026-11-28 | — | rodada de ajustes p/ uso real: magic de linha única + anotações `{...}` + ranges `(51-55)` no parser; quick-add c/ mercado de 15s (adds em rajada ficavam sem valor); busca stats-only p/ magic sem base; stat id degenerado `"#"` escolhido pelo matcher (longest-match + sem letras + decimal no `#`); notify-send também em erro; UI auto-refresh (2.5s) |
+| 2026-11-28 | T-2.1 parcial, T-4.3 parcial | clique no item → mods com peso atual + edição inline (FR-5); GET/POST /api/weights com profileMu; AC-5 ao vivo (79→99→79); poll pausa enquanto edita |

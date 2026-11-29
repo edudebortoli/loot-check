@@ -8,6 +8,7 @@ import (
 	"log"
 	"net/http"
 	"os/exec"
+	"sync"
 	"time"
 
 	"github.com/edudebortoli/loot-check/internal/clipboard"
@@ -49,9 +50,11 @@ type Server struct {
 	st     *store.Store
 	engine *valuation.Engine
 	cfg    Config
-	// profile is swapped atomically when the user saves weights (FR-5).
-	profile valuation.Profile
-	grabber Grabber
+	// profile é trocado sob lock quando o usuário salva pesos (FR-5) —
+	// lido também pelas goroutines do quick-add.
+	profileMu sync.RWMutex
+	profile   valuation.Profile
+	grabber   Grabber
 }
 
 func New(st *store.Store, profile valuation.Profile, cfg Config) *Server {
@@ -64,12 +67,28 @@ func New(st *store.Store, profile valuation.Profile, cfg Config) *Server {
 
 func (s *Server) SetGrabber(g Grabber) { s.grabber = g }
 
+// get/setProfile: o perfil é lido no caminho de avaliação (HTTP + goroutine
+// do hotkey) e escrito pelo POST /api/weights (FR-5).
+func (s *Server) getProfile() valuation.Profile {
+	s.profileMu.RLock()
+	defer s.profileMu.RUnlock()
+	return s.profile
+}
+
+func (s *Server) setProfile(p valuation.Profile) {
+	s.profileMu.Lock()
+	s.profile = p
+	s.profileMu.Unlock()
+}
+
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /api/evaluate", s.handleEvaluate)
 	mux.HandleFunc("POST /api/quick-add", s.handleQuickAdd)
 	mux.HandleFunc("GET /api/shortcut", s.handleShortcutGet)
 	mux.HandleFunc("POST /api/shortcut", s.handleShortcutPost)
+	mux.HandleFunc("GET /api/weights", s.handleWeightsGet)
+	mux.HandleFunc("POST /api/weights", s.handleWeightsPost)
 	mux.HandleFunc("GET /api/session", s.handleSession)
 	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
@@ -96,7 +115,7 @@ func (s *Server) evaluateText(text string, mktTimeout time.Duration) (parser.Ite
 	if err != nil { // E-2: ITEM_UNPARSED, nunca crash
 		return parser.Item{}, valuation.Verdict{}, err
 	}
-	verdict := s.applyMarket(item, s.engine.Evaluate(item, s.profile), mktTimeout)
+	verdict := s.applyMarket(item, s.engine.Evaluate(item, s.getProfile()), mktTimeout)
 
 	var estLow, estHigh *int
 	if verdict.Estimate != nil {
@@ -252,6 +271,43 @@ func (s *Server) handleShortcutPost(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, s.grabber.State())
 }
 
+// handleWeightsGet/Post: perfil de pesos ativo (FR-5) — a UI de edição vem
+// do clique num item da sessão (T-4.3).
+func (s *Server) handleWeightsGet(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, s.getProfile())
+}
+
+func (s *Server) handleWeightsPost(w http.ResponseWriter, r *http.Request) {
+	var p valuation.Profile
+	if err := json.NewDecoder(r.Body).Decode(&p); err != nil {
+		writeErr(w, http.StatusBadRequest, "INVALID_JSON")
+		return
+	}
+	if p.ModWeights == nil {
+		p.ModWeights = map[string]float64{}
+	}
+	if p.ComboWeights == nil {
+		p.ComboWeights = map[string]float64{}
+	}
+	if p.Name == "" {
+		p.Name = "default"
+	}
+	if p.PegarMin <= 0 || p.VerificarMin < 0 {
+		writeErr(w, http.StatusBadRequest, "INVALID_PROFILE")
+		return
+	}
+	s.setProfile(p) // efeito imediato nos próximos itens (FR-5, AC-5)
+	mw, _ := json.Marshal(p.ModWeights)
+	cw, _ := json.Marshal(p.ComboWeights)
+	if err := s.st.SaveProfile(store.ProfileRow{
+		Name: p.Name, ModWeightsJSON: string(mw), ComboWeightsJSON: string(cw),
+		PegarMin: p.PegarMin, VerificarMin: p.VerificarMin, Active: true,
+	}); err != nil {
+		log.Printf("persistir pesos: %v", err) // memória vale; disco avisa
+	}
+	writeJSON(w, http.StatusOK, p)
+}
+
 // handleSession, sessionView: pilha de itens com total (FR-11, AC-11).
 func (s *Server) handleSession(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, s.sessionView())
@@ -346,7 +402,7 @@ func (s *Server) buildSpec(item parser.Item, verdict valuation.Verdict) (trade.S
 		if item.Base == "" {
 			return trade.Spec{}, false
 		}
-		mods := s.engine.RelevantMods(item, s.profile, 4)
+		mods := s.engine.RelevantMods(item, s.getProfile(), 4)
 		if len(mods) == 0 {
 			return trade.Spec{}, false // nenhum mod com peso ⇒ sem comparable útil
 		}
