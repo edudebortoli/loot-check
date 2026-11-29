@@ -100,6 +100,10 @@ CREATE TABLE IF NOT EXISTS quote (
   price_high INTEGER NOT NULL,
   currency TEXT NOT NULL DEFAULT 'chaos',
   fetched_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS setting (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL
 );`
 
 type Store struct {
@@ -276,6 +280,27 @@ func (s *Store) GetQuote(queryHash string) (*QuoteRow, error) {
 		return nil, err
 	}
 	return &q, nil
+}
+
+// GetSetting lê uma chave de configuração (ex.: "shortcut" — FR-14).
+func (s *Store) GetSetting(key string) (string, bool, error) {
+	var v string
+	err := s.db.QueryRow(`SELECT value FROM setting WHERE key = ?`, key).Scan(&v)
+	if err == sql.ErrNoRows {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, err
+	}
+	return v, true, nil
+}
+
+// SetSetting grava/upserta uma configuração.
+func (s *Store) SetSetting(key, value string) error {
+	_, err := s.db.Exec(`
+		INSERT INTO setting (key, value) VALUES (?, ?)
+		ON CONFLICT(key) DO UPDATE SET value = excluded.value`, key, value)
+	return err
 }
 
 func orEmpty(s []string) []string {

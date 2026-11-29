@@ -9,13 +9,14 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/edudebortoli/loot-check/internal/hotkey"
 	"github.com/edudebortoli/loot-check/internal/server"
 	"github.com/edudebortoli/loot-check/internal/store"
 	"github.com/edudebortoli/loot-check/internal/trade"
 	"github.com/edudebortoli/loot-check/internal/valuation"
 )
 
-// lootcheck — Path of Exile loot checker (MVP: entrada por cópia/colagem).
+// lootcheck — Path of Exile loot checker (MVP: cópia/colagem + quick-add).
 // Docs: docs/specs/0001-discovery-loot-check.md · docs/tasks/0001-loot-check-base.md
 func main() {
 	addr := flag.String("addr", "127.0.0.1:7391", "endereço do servidor local (porta = redirect OAuth, ADR-4)")
@@ -42,8 +43,28 @@ func main() {
 		League: *league,
 		Trade:  trade.New("edudebortoli@users.noreply.github.com"),
 	})
+
+	// atalho global do próprio app (FR-13/FR-14, ADR-7)
+	combo := "CTRL+F"
+	if v, ok, err := st.GetSetting("shortcut"); err == nil && ok && v != "" {
+		combo = v
+	}
+	grabber := hotkey.NewGrabber()
+	grabber.SetHandler(srv.HandleHotkey)
+	srv.SetGrabber(grabber)
+	grabber.Start(combo)
+	stGrab := grabber.State()
+	log.Printf("atalho global: %s (%s)%s", stGrab.Combo, stGrab.Status, suffix(stGrab.Error))
+
 	fmt.Printf("lootcheck MVP em http://%s  (league: %s, db: %s)\n", *addr, *league, *dbPath)
 	log.Fatal(http.ListenAndServe(*addr, srv.Handler()))
+}
+
+func suffix(e string) string {
+	if e != "" {
+		return " — " + e
+	}
+	return ""
 }
 
 func defaultDB() string {

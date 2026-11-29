@@ -1,3 +1,4 @@
+Item Class: Belts
 Rarity: Unique
 Headhunter
 Leather Belt

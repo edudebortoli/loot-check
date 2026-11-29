@@ -4,10 +4,14 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"log"
 	"net/http"
+	"os/exec"
 	"time"
 
+	"github.com/edudebortoli/loot-check/internal/clipboard"
+	"github.com/edudebortoli/loot-check/internal/hotkey"
 	"github.com/edudebortoli/loot-check/internal/parser"
 	"github.com/edudebortoli/loot-check/internal/store"
 	"github.com/edudebortoli/loot-check/internal/trade"
@@ -23,9 +27,18 @@ const (
 	quoteTTL = 30 * time.Minute
 )
 
+var errStore = errors.New("STORE_ERROR")
+
 type Config struct {
 	League string
 	Trade  *trade.Client
+}
+
+// Grabber é o que o server precisa do atalho global (FR-13/FR-14, ADR-7);
+// implementado por hotkey.Grabber e por fakes nos testes.
+type Grabber interface {
+	Set(combo string) error
+	State() hotkey.State
 }
 
 type Server struct {
@@ -34,6 +47,7 @@ type Server struct {
 	cfg    Config
 	// profile is swapped atomically when the user saves weights (FR-5).
 	profile valuation.Profile
+	grabber Grabber
 }
 
 func New(st *store.Store, profile valuation.Profile, cfg Config) *Server {
@@ -44,9 +58,14 @@ func New(st *store.Store, profile valuation.Profile, cfg Config) *Server {
 	return s
 }
 
+func (s *Server) SetGrabber(g Grabber) { s.grabber = g }
+
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /api/evaluate", s.handleEvaluate)
+	mux.HandleFunc("POST /api/quick-add", s.handleQuickAdd)
+	mux.HandleFunc("GET /api/shortcut", s.handleShortcutGet)
+	mux.HandleFunc("POST /api/shortcut", s.handleShortcutPost)
 	mux.HandleFunc("GET /api/session", s.handleSession)
 	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
@@ -66,30 +85,20 @@ type sessionView struct {
 	Currency   string              `json:"currency"`
 }
 
-// handleEvaluate: paste → parse → weights verdict → market (FR-3, ADR-5) →
-// session append (FR-1, FR-11, AC-1, AC-11). Any market failure degrades to
-// weights-only with an explicit reason (Q-13, E-1).
-func (s *Server) handleEvaluate(w http.ResponseWriter, r *http.Request) {
-	var req evaluateRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeErr(w, http.StatusBadRequest, "INVALID_JSON")
-		return
-	}
-	item, err := parser.Parse(req.Text)
+// evaluateText é o pipeline comum entre a colagem e o quick-add (FR-13):
+// parse → veredito por pesos → mercado (ADR-5) → append na sessão (FR-11).
+func (s *Server) evaluateText(text string) (parser.Item, valuation.Verdict, error) {
+	item, err := parser.Parse(text)
 	if err != nil { // E-2: ITEM_UNPARSED, nunca crash
-		writeErr(w, http.StatusBadRequest, "ITEM_UNPARSED")
-		return
+		return parser.Item{}, valuation.Verdict{}, err
 	}
-
-	verdict := s.engine.Evaluate(item, s.profile)
-	verdict = s.applyMarket(item, verdict)
+	verdict := s.applyMarket(item, s.engine.Evaluate(item, s.profile))
 
 	var estLow, estHigh *int
 	if verdict.Estimate != nil {
 		low, high := verdict.Estimate.Low, verdict.Estimate.High
 		estLow, estHigh = &low, &high
 	}
-
 	row, err := s.st.AppendSessionItem(store.SessionItem{
 		Name:         item.Name,
 		Base:         item.Base,
@@ -104,19 +113,141 @@ func (s *Server) handleEvaluate(w http.ResponseWriter, r *http.Request) {
 		Source:       verdict.Source,
 	})
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, "STORE_ERROR")
-		return
+		return parser.Item{}, valuation.Verdict{}, errStore
 	}
 	if err := s.st.AddVerdict(row.ID, verdict.Decision, verdict.Confidence, verdict.Reasons); err != nil {
-		writeErr(w, http.StatusInternalServerError, "STORE_ERROR")
+		return parser.Item{}, valuation.Verdict{}, errStore
+	}
+	return item, verdict, nil
+}
+
+// handleEvaluate: POST /api/evaluate com o texto colado (FR-1, AC-1).
+func (s *Server) handleEvaluate(w http.ResponseWriter, r *http.Request) {
+	var req evaluateRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeErr(w, http.StatusBadRequest, "INVALID_JSON")
 		return
 	}
-
+	item, verdict, err := s.evaluateText(req.Text)
+	if err != nil {
+		writeEvalErr(w, err)
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"item":    item,
-		"verdict": verdict,
-		"session": s.sessionView(),
+		"item": item, "verdict": verdict, "session": s.sessionView(),
 	})
+}
+
+// handleQuickAdd: POST /api/quick-add lê a clipboard e roda o mesmo pipeline
+// (FR-13, AC-12) — o que o atalho global chama.
+func (s *Server) handleQuickAdd(w http.ResponseWriter, _ *http.Request) {
+	item, verdict, err := s.quickAdd()
+	if err != nil {
+		switch {
+		case errors.Is(err, clipboard.ErrEmpty):
+			writeErr(w, http.StatusBadRequest, "CLIPBOARD_EMPTY")
+		case errors.Is(err, clipboard.ErrUnavailable):
+			writeErr(w, http.StatusBadRequest, "CLIPBOARD_UNAVAILABLE")
+		case errors.Is(err, parser.ErrUnparsed):
+			writeErr(w, http.StatusBadRequest, "ITEM_UNPARSED")
+		default:
+			writeErr(w, http.StatusInternalServerError, "STORE_ERROR")
+		}
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"item": item, "verdict": verdict, "session": s.sessionView(),
+	})
+}
+
+// HandleHotkey é o callback do grab (FR-13): mesmo caminho do quick-add,
+// feedback por notificação em vez de resposta HTTP.
+func (s *Server) HandleHotkey() {
+	item, verdict, err := s.quickAdd()
+	if err != nil {
+		log.Printf("quick-add: %v", err)
+		return
+	}
+	log.Printf("quick-add: %s %s → %s", item.Rarity, itemLabel(item), verdict.Decision)
+	notify(item, verdict) // best-effort (ADR-7)
+}
+
+func (s *Server) quickAdd() (parser.Item, valuation.Verdict, error) {
+	text, err := clipboard.Read()
+	if err != nil {
+		return parser.Item{}, valuation.Verdict{}, err
+	}
+	return s.evaluateText(text)
+}
+
+func writeEvalErr(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, parser.ErrUnparsed):
+		writeErr(w, http.StatusBadRequest, "ITEM_UNPARSED")
+	case errors.Is(err, errStore):
+		writeErr(w, http.StatusInternalServerError, "STORE_ERROR")
+	default:
+		writeErr(w, http.StatusInternalServerError, "INTERNAL")
+	}
+}
+
+// handleShortcutGet/Post: estado e troca ao vivo do atalho (FR-14, AC-13).
+func (s *Server) handleShortcutGet(w http.ResponseWriter, _ *http.Request) {
+	st := hotkey.State{Status: hotkey.StatusUnavailable, Error: "atalho não inicializado"}
+	if s.grabber != nil {
+		st = s.grabber.State()
+	}
+	writeJSON(w, http.StatusOK, st)
+}
+
+type shortcutRequest struct {
+	Combo string `json:"combo"`
+}
+
+func (s *Server) handleShortcutPost(w http.ResponseWriter, r *http.Request) {
+	var req shortcutRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeErr(w, http.StatusBadRequest, "INVALID_JSON")
+		return
+	}
+	_, _, canonical, err := hotkey.ParseCombo(req.Combo)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "INVALID_COMBO", "detail": err.Error()})
+		return
+	}
+	if s.grabber == nil {
+		writeErr(w, http.StatusServiceUnavailable, "GRABBER_UNAVAILABLE")
+		return
+	}
+	if err := s.grabber.Set(canonical); err != nil {
+		// tecla em uso / sem X: o estado detalhado vem no GET
+		status := http.StatusConflict
+		writeJSON(w, status, map[string]any{"error": "SHORTCUT_REJECTED", "detail": err.Error(), "state": s.grabber.State()})
+		return
+	}
+	if err := s.st.SetSetting("shortcut", canonical); err != nil {
+		log.Printf("persistir atalho: %v", err)
+	}
+	writeJSON(w, http.StatusOK, s.grabber.State())
+}
+
+// handleSession, sessionView: pilha de itens com total (FR-11, AC-11).
+func (s *Server) handleSession(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, s.sessionView())
+}
+
+func (s *Server) sessionView() sessionView {
+	items, err := s.st.ListSession()
+	if err != nil || items == nil {
+		items = []store.SessionItem{}
+	}
+	var total float64
+	for _, it := range items {
+		if it.EstimateLow != nil && it.EstimateHigh != nil {
+			total += float64(*it.EstimateLow+*it.EstimateHigh) / 2
+		}
+	}
+	return sessionView{Items: items, Count: len(items), TotalValue: total, Currency: "chaos"}
 }
 
 // applyMarket: quote cache → trade estimate → calibração → divergência
@@ -140,7 +271,7 @@ func (s *Server) applyMarket(item parser.Item, verdict valuation.Verdict) valuat
 	defer cancel()
 	low, high, _, err := s.cfg.Trade.Estimate(ctx, spec)
 	if err != nil {
-		log.Printf("market (%s %q): %v — weights-only", spec.League, spec.Name+spec.Base, err)
+		log.Printf("market (%s %s/%s): %v — weights-only", spec.League, spec.Name, spec.Base, err)
 		verdict.Reasons = append(verdict.Reasons, "sem mercado: veredito só pelos pesos")
 		return verdict
 	}
@@ -188,29 +319,34 @@ func (s *Server) buildSpec(item parser.Item, verdict valuation.Verdict) (trade.S
 		}
 		mods := s.engine.RelevantMods(item, s.profile, 4)
 		if len(mods) == 0 {
-			return trade.Spec{}, false // nenhum mod com peso ⇒ semComparable útil
+			return trade.Spec{}, false // nenhum mod com peso ⇒ sem comparable útil
 		}
 		return trade.Spec{League: s.cfg.League, Base: item.Base, ModLines: mods}, true
 	}
 	return trade.Spec{}, false // Normal: sem mods, sem unique
 }
 
-func (s *Server) handleSession(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, http.StatusOK, s.sessionView())
+func itemLabel(it parser.Item) string {
+	if it.Name != "" {
+		return it.Name + " — " + it.Base
+	}
+	return it.Base
 }
 
-func (s *Server) sessionView() sessionView {
-	items, err := s.st.ListSession()
-	if err != nil || items == nil {
-		items = []store.SessionItem{}
+// notify: feedback do quick-add em desktop (ADR-7) — best-effort.
+func notify(item parser.Item, v valuation.Verdict) {
+	body := itemLabel(item) + " → " + v.Decision
+	if v.Estimate != nil {
+		body += " (" + itoa(v.Estimate.Low) + "–" + itoa(v.Estimate.High) + " " + v.Estimate.Currency + ")"
 	}
-	var total float64
-	for _, it := range items {
-		if it.EstimateLow != nil && it.EstimateHigh != nil {
-			total += float64(*it.EstimateLow+*it.EstimateHigh) / 2
-		}
-	}
-	return sessionView{Items: items, Count: len(items), TotalValue: total, Currency: "chaos"}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	_ = exec.CommandContext(ctx, "notify-send", "-a", "Loot Check", "Loot Check: "+v.Decision, body).Run()
+}
+
+func itoa(n int) string {
+	b, _ := json.Marshal(n)
+	return string(b)
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {

@@ -35,6 +35,12 @@ interface EvaluateResponse {
   session: SessionView;
 }
 
+interface ShortcutState {
+  status: string; // active | in_use | unavailable
+  combo: string;
+  error?: string;
+}
+
 const $ = (id: string): HTMLElement => document.getElementById(id) as HTMLElement;
 
 const RARITY_LABEL: Record<string, string> = {
@@ -125,6 +131,54 @@ function setStatus(msg: string): void {
   $("status").textContent = msg;
 }
 
+// --- atalho global (FR-14, AC-13) -------------------------------------------
+
+function renderShortcut(st: ShortcutState): void {
+  ($("shortcut") as HTMLInputElement).value = st.combo || "—";
+  const el = $("hotkey-status");
+  const labels: Record<string, string> = {
+    active: "✓ ativo",
+    in_use: "⚠ tecla em uso",
+    unavailable: "indisponível",
+  };
+  el.textContent = labels[st.status] ?? st.status;
+  el.className = `hk-status ${st.status}`;
+  el.title = st.error ?? "";
+}
+
+async function loadShortcut(): Promise<void> {
+  try {
+    const resp = await fetch("/api/shortcut");
+    if (resp.ok) renderShortcut((await resp.json()) as ShortcutState);
+  } catch {
+    /* servidor subindo */
+  }
+}
+
+async function saveShortcut(combo: string): Promise<void> {
+  try {
+    const resp = await fetch("/api/shortcut", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ combo }),
+    });
+    const data = (await resp.json()) as ShortcutState & {
+      error?: string;
+      detail?: string;
+      state?: ShortcutState;
+    };
+    if (resp.ok) {
+      renderShortcut(data);
+      setStatus("");
+    } else {
+      if (data.state) renderShortcut(data.state);
+      setStatus(data.detail ?? data.error ?? "atalho rejeitado");
+    }
+  } catch {
+    setStatus("servidor indisponível");
+  }
+}
+
 async function evaluate(): Promise<void> {
   const ta = $("paste") as HTMLTextAreaElement;
   const text = ta.value;
@@ -171,4 +225,35 @@ document.addEventListener("keydown", (e: KeyboardEvent) => {
   }
 });
 
+// captura do atalho: clique no campo, pressione a combinação (FR-14)
+const shortcutInput = $("shortcut") as HTMLInputElement;
+shortcutInput.addEventListener("focus", () => shortcutInput.select());
+shortcutInput.addEventListener("keydown", (e: KeyboardEvent) => {
+  e.preventDefault();
+  e.stopPropagation();
+  if (["Control", "Alt", "Shift", "Meta"].includes(e.key)) return; // espera a tecla
+  const mods: string[] = [];
+  if (e.ctrlKey) mods.push("CTRL");
+  if (e.altKey) mods.push("ALT");
+  if (e.shiftKey) mods.push("SHIFT");
+  if (e.metaKey) mods.push("SUPER");
+  if (mods.length === 0) {
+    setStatus("atalho precisa de Ctrl/Alt/Shift/Super");
+    return;
+  }
+  let key: string;
+  if (/^Key[A-Z]$/.test(e.code)) key = e.code.slice(3);
+  else if (/^Digit\d$/.test(e.code)) key = e.code.slice(5);
+  else if (/^F\d{1,2}$/.test(e.key)) key = e.key;
+  else if (e.key === " ") key = "SPACE";
+  else if (/^Arrow/.test(e.key)) key = e.key.slice(5).toUpperCase();
+  else if (e.key.length === 1) key = e.key;
+  else {
+    setStatus("tecla não suportada");
+    return;
+  }
+  void saveShortcut([...mods, key].join("+"));
+});
+
 void loadSession();
+void loadShortcut();

@@ -71,9 +71,10 @@ var labeledModSections = []string{
 func Parse(text string) (Item, error) {
 	lines := splitLines(text)
 
-	// first non-empty line must be the rarity line
+	// formatação real do Ctrl+C começa com "Item Class: ..." antes de Rarity
+	// (formato verificado ao vivo 2026-11-28 — fixtures antigas omitiam)
 	i := 0
-	for i < len(lines) && lines[i] == "" {
+	for i < len(lines) && (lines[i] == "" || strings.HasPrefix(strings.ToLower(lines[i]), "item class:")) {
 		i++
 	}
 	if i >= len(lines) {

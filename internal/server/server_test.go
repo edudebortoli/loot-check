@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/edudebortoli/loot-check/internal/hotkey"
 	"github.com/edudebortoli/loot-check/internal/store"
 	"github.com/edudebortoli/loot-check/internal/trade"
 	"github.com/edudebortoli/loot-check/internal/valuation"
@@ -54,10 +55,124 @@ func newTestServer(t *testing.T, tc *trade.Client) *httptest.Server {
 		t.Fatalf("store: %v", err)
 	}
 	t.Cleanup(func() { st.Close() })
-	ts := httptest.NewServer(New(st, valuation.DefaultProfile(),
-		Config{League: "Standard", Trade: tc}).Handler())
+	srv := New(st, valuation.DefaultProfile(), Config{League: "Standard", Trade: tc})
+	srv.SetGrabber(&fakeGrabber{state: hotkey.State{Status: hotkey.StatusActive, Combo: "CTRL+F"}})
+	ts := httptest.NewServer(srv.Handler())
 	t.Cleanup(ts.Close)
 	return ts
+}
+
+// fakeGrabber implementa server.Grabber sem tocar no X (FR-14 nos testes).
+type fakeGrabber struct{ state hotkey.State }
+
+func (f *fakeGrabber) Set(combo string) error {
+	f.state = hotkey.State{Status: hotkey.StatusActive, Combo: combo}
+	return nil
+}
+
+func (f *fakeGrabber) State() hotkey.State { return f.state }
+
+// shimClipboard coloca um wl-paste falso à frente do PATH (FR-13).
+func shimClipboard(t *testing.T, script string) {
+	t.Helper()
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "wl-paste"), []byte("#!/bin/sh\n"+script+"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+}
+
+func TestQuickAddFromClipboard(t *testing.T) {
+	dir := t.TempDir()
+	item := fixtureText(t, "rare.txt")
+	if err := os.WriteFile(filepath.Join(dir, "item.txt"), []byte(item), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	shimClipboard(t, `cat "`+filepath.Join(dir, `item.txt`)+`"`)
+	ts := newTestServer(t, deadTrade(t))
+
+	resp, err := http.Post(ts.URL+"/api/quick-add", "application/json", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d", resp.StatusCode)
+	}
+	var out evalResp
+	json.NewDecoder(resp.Body).Decode(&out)
+	if out.Item.Base != "Astral Plate" || out.Verdict.Decision != "PEGAR" {
+		t.Errorf("quick-add: %+v", out)
+	}
+	if out.Session.Count != 1 {
+		t.Errorf("session count = %d", out.Session.Count)
+	}
+}
+
+func TestQuickAddClipboardDown(t *testing.T) {
+	shimClipboard(t, "exit 1")
+	ts := newTestServer(t, deadTrade(t))
+	resp, err := http.Post(ts.URL+"/api/quick-add", "application/json", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("status = %d", resp.StatusCode)
+	}
+	var e struct{ Error string }
+	json.NewDecoder(resp.Body).Decode(&e)
+	if e.Error != "CLIPBOARD_UNAVAILABLE" {
+		t.Errorf("error = %q", e.Error)
+	}
+}
+
+func TestShortcutEndpoints(t *testing.T) {
+	ts := newTestServer(t, deadTrade(t))
+
+	// estado inicial do grabber fake
+	resp, err := http.Get(ts.URL + "/api/shortcut")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var st struct {
+		Status string `json:"status"`
+		Combo  string `json:"combo"`
+	}
+	json.NewDecoder(resp.Body).Decode(&st)
+	resp.Body.Close()
+	if st.Status != "active" || st.Combo != "CTRL+F" {
+		t.Errorf("estado inicial = %+v", st)
+	}
+
+	// troca (AC-13): combo novo canonicalizado
+	b, _ := json.Marshal(map[string]string{"combo": "ctrl+g"})
+	resp2, err := http.Post(ts.URL+"/api/shortcut", "application/json", bytes.NewReader(b))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp2.Body.Close()
+	if resp2.StatusCode != http.StatusOK {
+		t.Fatalf("POST status = %d", resp2.StatusCode)
+	}
+	var st2 struct {
+		Combo string `json:"combo"`
+	}
+	json.NewDecoder(resp2.Body).Decode(&st2)
+	if st2.Combo != "CTRL+G" {
+		t.Errorf("combo = %q, queria CTRL+G", st2.Combo)
+	}
+
+	// combo inválido (sem modificador)
+	b2, _ := json.Marshal(map[string]string{"combo": "f"})
+	resp3, err := http.Post(ts.URL+"/api/shortcut", "application/json", bytes.NewReader(b2))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp3.Body.Close()
+	if resp3.StatusCode != http.StatusBadRequest {
+		t.Errorf("combo sem modificador: status = %d", resp3.StatusCode)
+	}
 }
 
 func postJSON(t *testing.T, url string, body any) *http.Response {

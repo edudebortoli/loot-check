@@ -1,3 +1,4 @@
+Item Class: Body Armours
 Rarity: Normal
 Astral Plate
 --------

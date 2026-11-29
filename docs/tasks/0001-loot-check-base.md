@@ -32,6 +32,10 @@ date: 2026-11-27
 - [x] **T-1.3** — Endpoint `POST /api/evaluate`: cola → parse → veredito.
   _(FR-1, FR-4, AC-2)_
 - [x] **T-1.4** — Lista de sessão: append + total corrente. _(FR-11, AC-11)_
+- [x] **T-1.5** — Quick-add: `POST /api/quick-add` + cadeia de clipboard
+  (`wl-paste`→`pbpaste`→`powershell`) + `notify-send`. _(FR-13, AC-12)_
+- [x] **T-1.6** — Grab X11 do atalho (combo parse, variants Caps/NumLock,
+  re-grab, status). _(FR-13, FR-14; ADR-7) + `tools/xtestkey` p/ teste_
 
 ## Fase 2 — Valoração
 
@@ -61,6 +65,8 @@ date: 2026-11-27
   sessão. _(FR-8 MVP, AC-11)_
 - [ ] **T-4.3** — UI de pesos/combos + vista de divergência. _(FR-5, FR-10)_
 - [ ] **T-4.4** — i18n PT-BR/EN. _(NFR-4)_
+- [x] **T-4.5** — UI de configuração do atalho: campo de captura de combo +
+  status (ativo/em uso/indisponível). _(FR-14, AC-13)_
 
 ## Fase 5 — Pós-MVP (bloqueadas)
 
@@ -91,3 +97,4 @@ date: 2026-11-27
 | 2026-11-27 | T-0.2, T-1.3, T-1.4 | SQLite (5 tabelas), POST /api/evaluate, GET /api/session; motor de pesos v0 (score+combos+limites); e2e ao vivo: PEGAR 79, ITEM_UNPARSED 400 |
 | 2026-11-27 | T-2.2..T-2.4, T-2.6 | trade client + limiter adaptativo (ADR-3), calibração/flags (ADR-5); 3 bugs reais pego em live: policy≠state (backoff 1h), AND de 4 T1s = 0 resultados, status filter matando busca de unique; e2e: estimate [2,23] chaos, cache 39ms |
 | 2026-11-27 | T-4.1, T-4.2 | UI TS+esbuild embutida (colagem, painel de veredito à direita, sessão com total); bug: FileServer só em `/` dava 404 nos assets; sessão restaura do db após restart |
+| 2026-11-28 | T-1.5, T-1.6, T-4.5 | quick-add + grab X11 in-app (ADR-7 v2) + UI do atalho; AC-12/AC-13 verificadas ao vivo via XTEST; 3 bugs reais: formato real começa com `Item Class:` (parser rejeitava), auto-repeat do X (debounce 500ms), botão do mouse no state (260 ≠ 4 → buttonMask) |

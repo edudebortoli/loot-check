@@ -1,3 +1,4 @@
+Item Class: Wands
 Rarity: Magic
 Gale Wand of Excavation
 Imbued Wand
