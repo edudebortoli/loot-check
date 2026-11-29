@@ -1,13 +1,17 @@
 package server
 
 import (
+	"bufio"
 	"bytes"
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/edudebortoli/loot-check/internal/hotkey"
 	"github.com/edudebortoli/loot-check/internal/store"
@@ -174,6 +178,52 @@ func TestWeightsEndpoints(t *testing.T) {
 	json.NewDecoder(resp4.Body).Decode(&out)
 	if out.Verdict.Score != 89 {
 		t.Errorf("score = %v, queria 89 (life 40 + demais)", out.Verdict.Score)
+	}
+}
+
+func TestSessionEventsSSE(t *testing.T) {
+	ts := newTestServer(t, deadTrade(t))
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, ts.URL+"/api/events", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if ct := resp.Header.Get("Content-Type"); !strings.Contains(ct, "text/event-stream") {
+		t.Fatalf("content-type = %q", ct)
+	}
+	scanner := bufio.NewScanner(resp.Body)
+	scanner.Buffer(make([]byte, 0, 64*1024), 1024*1024) // sessão grande não estoura
+	// SSE separa eventos por linha em branco — lê a próxima linha "data: "
+	nextData := func() string {
+		for scanner.Scan() {
+			if l := scanner.Text(); strings.HasPrefix(l, "data: ") {
+				return l
+			}
+		}
+		return ""
+	}
+
+	// snapshot inicial
+	if line := nextData(); line == "" {
+		t.Fatal("sem snapshot na conexão")
+	}
+
+	// mutação → o servidor empurra o estado novo
+	item := fixtureText(t, "unique.txt")
+	resp2 := postJSON(t, ts.URL+"/api/evaluate", map[string]string{"text": item})
+	resp2.Body.Close()
+	ev := nextData()
+	if ev == "" {
+		t.Fatal("sem evento após evaluate")
+	}
+	if !strings.Contains(ev, "Headhunter") {
+		t.Errorf("evento = %q, esperava o item novo", ev)
 	}
 }
 

@@ -55,10 +55,11 @@ type Server struct {
 	profileMu sync.RWMutex
 	profile   valuation.Profile
 	grabber   Grabber
+	hub       *sseHub
 }
 
 func New(st *store.Store, profile valuation.Profile, cfg Config) *Server {
-	s := &Server{st: st, engine: valuation.New(), cfg: cfg, profile: profile}
+	s := &Server{st: st, engine: valuation.New(), cfg: cfg, profile: profile, hub: newSSEHub()}
 	if cfg.Trade != nil {
 		go cfg.Trade.Warmup(context.Background()) // first paste shouldn't pay the stats fetch
 	}
@@ -90,6 +91,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/weights", s.handleWeightsGet)
 	mux.HandleFunc("POST /api/weights", s.handleWeightsPost)
 	mux.HandleFunc("GET /api/session", s.handleSession)
+	mux.HandleFunc("GET /api/events", s.handleEvents)
 	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 	})
@@ -140,6 +142,10 @@ func (s *Server) evaluateText(text string, mktTimeout time.Duration) (parser.Ite
 	}
 	if err := s.st.AddVerdict(row.ID, verdict.Decision, verdict.Confidence, verdict.Reasons); err != nil {
 		return parser.Item{}, valuation.Verdict{}, errStore
+	}
+	// push: toda mutação da sessão vira um evento SSE (FR-11, sem polling)
+	if msg, err := json.Marshal(s.sessionView()); err == nil {
+		s.hub.broadcast(string(msg))
 	}
 	return item, verdict, nil
 }

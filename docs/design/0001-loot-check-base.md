@@ -51,6 +51,10 @@ flowchart LR
 > A definir na fase de tarefas: endpoints localhost (REST), formato do
 > bundle de config de pesos. O contrato de saída do veredito já está
 > congelado na spec §8; o estado de sweep no ADR-2.
+> **Já definido:** `GET /api/events` — SSE (`text/event-stream`): snapshot
+> inicial + um evento `data: <sessionView JSON>` por mutação da sessão
+> (evaluate/quick-add/hotkey); estado completo, não delta; cliente lento
+> perde evento e recebe o próximo estado inteiro (2026-11-28).
 
 ## 4. Decisões (ADR curto)
 
@@ -224,6 +228,37 @@ limpar `priced_item` da aba e re-enquadrar; progresso = contagem de statuses.
   consumirá JSON da API — dois formatos, mesmo modelo interno; spec §8,
   FR-1/FR-8/AC-1/AC-7 amendados e FR-11/FR-12 criados (re-review); a lista de
   sessão (FR-11) é a "stash virtual" até o OAuth chegar.
+
+### ADR-7: Atalho global do **próprio app** (grab X11) — Ctrl+F default
+
+- **Contexto:** o autor quer o hotkey **dentro do app**, como o Awakened PoE
+  Trade faz (2026-11-28) — não bind no compositor. Ambiente verificado:
+  `wl-paste` instalado; **jogo (Proton/Steam) roda em XWayland** (probe:
+  `xwayland=true`), X socket `:0` acessível; Hyprland **não** expõe serviço
+  D-Bus de global shortcuts; 0 binds CTRL no config do autor (Ctrl+F livre).
+- **Opções:** (A) grab in-process — X11 `GrabKey` na root window (estilo
+  APT/Electron `globalShortcut`); (B) bind do SO → endpoint (v1 desta ADR,
+  rejeitado pelo autor); (C) protocolo Wayland `hyprland-global-shortcuts`
+  (não verificado/disponível aqui).
+- **Escolha:** **(A)** no MVP, com **re-registro ao vivo** pela UI (FR-14);
+  (C) fica para v1.1 como evolução; (B) apenas como fallback documentado.
+- **Por quê:** grabs X11 valem para qualquer cliente X do display — o jogo é
+  XWayland, então `Ctrl+F` **dispara com o jogo em foco**, que é exatamente o
+  caso de uso (hover → Ctrl+C → Ctrl+F), com a UX de "o app fornece o
+  atalho" que o autor pediu. Grab é registrado pelo processo do app: a UI
+  muda o combo → `Ungrab` + `Grab` novos — sem tocar em config de compositor.
+- **Limitação conhecida:** com foco em janela **Wayland nativa** o X server
+  não vê a tecla → o combo não dispara (o jogador está no jogo = irrelevante;
+  fora dele, a colagem na UI cobre). v1.1: avaliar `hyprland-global-shortcuts`
+  para fechar essa lacuna; Windows/macOS usarão `RegisterHotKey`/
+  `RegisterEventHotKey` (model "app fornece o atalho" é nativo lá).
+- **Detalhes:** combo persistido em `setting` (default `CTRL F`); grab cobre
+  variantes CapsLock/NumLock; falha de grab (tecla já em uso por outro app)
+  vira status `in_use` na UI; sem `DISPLAY` → status `unavailable` (o app
+  segue funcionando pela colagem). Feedback do quick-add: `notify-send`
+  best-effort do servidor (D-Bus Notifications, não depende de Wayland).
+  Teste live: `tools/xtestkey` (XTEST) simula a tecla — AC-12 verificada de
+  ponta a ponta sem precisar do jogo aberto.
 
 ## 5. Riscos e mitigações
 

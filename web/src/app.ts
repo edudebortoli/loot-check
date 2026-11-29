@@ -415,15 +415,41 @@ shortcutInput.addEventListener("keydown", (e: KeyboardEvent) => {
   void saveShortcut([...mods, key].join("+"));
 });
 
-void loadSession();
 void loadShortcut();
 
-// a página se atualiza sozinha enquanto você joga (FR-11/AC-11 — sem F5)
-setInterval(() => {
+// --- push: SSE substitui o polling (2026-11-28) -----------------------------
+let pendingSession: SessionView | null = null;
+
+function typingInDetail(): boolean {
   const ae = document.activeElement as HTMLElement | null;
-  if (ae && ae.tagName === "INPUT" && ae.closest(".item-detail")) return; // não puxa o tapete de baixo de quem edita
-  void loadSession();
-}, 2500);
-document.addEventListener("visibilitychange", () => {
-  if (!document.hidden) void loadSession();
+  return !!ae && ae.tagName === "INPUT" && !!ae.closest(".item-detail");
+}
+
+function connectEvents(): void {
+  const es = new EventSource("/api/events");
+  es.onmessage = (ev) => {
+    let data: SessionView;
+    try {
+      data = JSON.parse(ev.data) as SessionView;
+    } catch {
+      return;
+    }
+    if (typingInDetail()) {
+      pendingSession = data; // editando peso? aplica quando soltar o foco
+      return;
+    }
+    renderSession(data);
+  };
+  // EventSource reconecta sozinho; o servidor manda snapshot ao conectar
+}
+
+// aplica a atualização adiada quando você termina de editar um peso
+document.addEventListener("focusout", () => {
+  if (pendingSession && !typingInDetail()) {
+    renderSession(pendingSession);
+    pendingSession = null;
+  }
 });
+
+void loadSession(); // paint imediato enquanto o SSE conecta
+connectEvents();
