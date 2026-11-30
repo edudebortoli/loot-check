@@ -133,6 +133,14 @@ limpar `priced_item` da aba e re-enquadrar; progresso = contagem de statuses.
   ≤70% (NFR-5: search = 5/10 s ⇒ 0.35 rps calibrado), state manda o backoff.
   Limites observados: trade-search `5:10:60,15:60:300,30:300:1800`;
   trade-fetch `12:4:10,16:12:300`.
+- **Docs live 2026-11-29 confirmam o desenho:** o padrão é genérico —
+  `X-Rate-Limit-{$rule}` / `-State` com `rule ∈ {ip, account, client}`
+  (policy = `max:period:restricted`, state = `hits:period:active`) e
+  `Retry-After`. Nosso parser casa qualquer nome de regra ✓; com OAuth
+  (FR-12) a regra vira `client`/`account` — **orçamento compartilhado entre
+  todos os public clients**, então o teto conservador fica ainda mais
+  justificado. Novo: **Invalid Requests Threshold** — 4xx demais em pouco
+  tempo restringem o acesso; nosso cliente não deve retryar erros 4xx.
 
 ### ADR-4: OAuth oficial (auth-code + loopback); token em arquivo criptografado
 
@@ -165,8 +173,13 @@ limpar `priced_item` da aba e re-enquadrar; progresso = contagem de statuses.
   tokens de public clients **compartilham rate limit** entre todos os clients
   públicos (reforça ADR-3); usuário pode revogar em profile → applications.
 - **Blocker:** o GGG está **sem novas aplicações** ("unable to process new
-  applications", docs de 2026-11-04) — checar "Manage applications" no perfil;
+  applications") — checar "Manage applications" no perfil;
   sem app registrado, FR-1 espera o GGG reabrir.
+  _(re-checado ao vivo 2026-11-29: **ainda pausado**)_
+- **Formato exigido de User-Agent** (docs live): `OAuth {clientId}/{version}
+  (contact: {contact})` em toda chamada autenticada — implementar em T-5.1.
+- **Escopo mínimo:** pedir só `account:stashes` (não `account:profile` etc.)
+  — privacidade do usuário + principio do menor escopo.
 - **Status 2026-11-27:** escopo movido para **FR-12 (futura)** — o MVP não
   depende de OAuth (ADR-6: entrada por cópia/colagem).
 
@@ -219,6 +232,11 @@ limpar `priced_item` da aba e re-enquadrar; progresso = contagem de statuses.
 - **Opções:** (A) escuta passiva de clipboard; (B) colagem explícita na UI;
   (C) hotkey global que lê a clipboard; (D) esperar OAuth.
 - **Escolha:** **(B) no MVP**; (C) e (A) como v1.1; (D) → FR-12 (futura).
+- **v1.1 corrigido (2026-11-29, docs live):** a **escuta passiva (C) está
+  morta** — as overlay rules da GGG permitem ler clipboard *"only once per
+  manual key press"*: sem leituras em background. O padrão-sanctionado é
+  exatamente o nosso (uma leitura por pressionamento). v1.1 = refinamentos
+  do hotkey (latência, feedback), não listener.
 - **Por quê:** (B) = um endpoint + parser, sem leitura de clipboard pelo
   backend (o navegador colona — zero permissão de SO; em Wayland a escuta
   passiva exigiria `wl-paste --watch`), zero falsos positivos; precedente
@@ -270,6 +288,12 @@ limpar `priced_item` da aba e re-enquadrar; progresso = contagem de statuses.
   debounce de 500 ms do grab impede loop se o usuário escolher CTRL+C como
   atalho. Verificado ao vivo com o jogo rodando: chord copiou os itens em
   hover (Arcanist Gloves, Beast Scarab) direto para a pilha.
+- **v3.1 — compliance com as overlay rules (docs live 2026-11-29):** leitura
+  de clipboard *"only once per manual key press"* — o quick-add faz UMA
+  operação de leitura limitada por Ctrl+F (baseline + espera de mudança,
+  tudo disparado e terminado pelo pressionamento), sem leituras em
+  background. O usuário está ciente (hint na UI + aviso de erro por
+  notificação). A regra também **mata a escuta passiva** (ADR-6 v1.1).
 
 ## 5. Riscos e mitigações
 

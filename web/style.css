@@ -173,6 +173,15 @@ aside {
 .hk-status.in_use { color: var(--verificar); }
 .hk-status.unavailable { color: var(--ignorar); }
 
+/* exigência GGG (Third-Party Notice): aviso visível obrigatório */
+footer {
+  grid-column: 1 / -1;
+  padding: 8px 20px;
+  border-top: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 11px;
+}
+
 /* detalhe do item: mods + edição de peso (FR-5, T-4.3) */
 .session-item { cursor: pointer; }
 .item-detail {

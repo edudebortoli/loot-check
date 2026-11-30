@@ -107,3 +107,4 @@ date: 2026-11-27
 | 2026-11-28 | T-2.1 parcial, T-4.3 parcial | clique no item → mods com peso atual + edição inline (FR-5); GET/POST /api/weights com profileMu; AC-5 ao vivo (79→99→79); poll pausa enquanto edita |
 | 2026-11-28 | — | polling → **SSE push** (`GET /api/events`): snapshot inicial + evento por mutação; EventSource no cliente (reconecta sozinho), atualização adiada enquanto edita peso; verificado ao vivo: snapshot + push (counts 33→34) |
 | 2026-11-28 | — | **auto-copy**: quick-add envia Ctrl+C (XTEST) → só Ctrl+F no jogo (ADR-7 v3); `WaitForChange` 800ms + bloqueio `CLIPBOARD_UNCHANGED` p/ não duplicar; verificado ao vivo com o jogo rodando (copiou itens em hover reais) |
+| 2026-11-29 | — | docs live do GGG revisados: registro **ainda pausado**; overlay rules confirmam auto-copy (1 leitura/keypress) e **matam a escuta passiva** (ADR-6/ADR-7 v3.1); UA obrigatório + disclaimer GGG na UI + regra de 4xx no ADR-3/ADR-4 |
